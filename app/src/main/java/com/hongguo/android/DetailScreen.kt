@@ -1,6 +1,9 @@
 package com.hongguo.android
 
 import com.hongguo.android.ui.coui.CouiBackButton
+import com.hongguo.android.ui.coui.CouiScreenHost
+import com.hongguo.android.ui.coui.topBarColor
+import com.hongguo.android.ui.coui.topBarGlow
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -39,7 +42,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +55,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -72,11 +75,11 @@ import coil.request.ImageRequest
 import com.hongguo.account.AccountViewModel
 import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Icon
-import com.hongguo.android.ui.coui.rememberPageBackdrop
-import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
 import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
@@ -147,8 +150,10 @@ private fun CinemaDetailContent(
     var summaryExpanded by rememberSaveable(card.id) { mutableStateOf(false) }
     var posterPreviewOpen by rememberSaveable(card.id) { mutableStateOf(false) }
     var reviewsOpen by rememberSaveable(card.id) { mutableStateOf(false) }
-    // Adaptive portrait ratio matching the poster's intrinsic ratio (defaults to 3:4 = 0.75f).
-    var posterRatio by remember(card.id, coverUrl) { mutableFloatStateOf(0.75f) }
+    // The hero geometry is frozen at the project's fixed 3:4 poster ratio. The loaded poster's
+    // intrinsic ratio must not resize the hero (and with it the backdrop height and the list's
+    // scroll anchor) once content is on screen; the poster itself is fitted inside the box.
+    val posterRatio = 0.75f
 
     val portraitList = rememberLazyListState()
     val wideInfoList = rememberLazyListState()
@@ -157,7 +162,12 @@ private fun CinemaDetailContent(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val posterTop = if (wide) 52.dp else statusTop + 52.dp
     val posterHeight = posterWidth / posterRatio
-    val backdropHeight = posterTop + posterHeight + 24.dp
+    // Exactly the foreground hero row's height (posterTop + posterHeight + its 4.dp bottom
+    // padding), so the ambient backdrop and the foreground never disagree about the hero's size.
+    val backdropHeight = posterTop + posterHeight + 4.dp
+    // One scroll behaviour for the whole page: it consumes the lists' nested scroll (so the
+    // COUI overscroll bounce has somewhere to go) and drives the top bar's progressive glow.
+    val scrollBehavior = COUIScrollBehavior()
     val episodeLabel = detail?.episodes?.getOrNull(state.episodePosition)?.index
         ?: detail?.episodes?.firstOrNull()?.index
 
@@ -174,12 +184,15 @@ private fun CinemaDetailContent(
         }
     }
     val infoPane: @Composable () -> Unit = {
-        val backdrop = rememberPageBackdrop()
+        // No private backdrop here: the surrounding CouiScreenHost records the page and
+        // publishes it through LocalPageBackdrop, so the top bar's glow and in-page panel
+        // blurs sample the host's layer. Recording this scrolling column into a backdrop
+        // nobody consumed made pull-downs surface blank frames instead of the page.
         Box(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard)) {
             CouiLazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .then(if (wide) Modifier else Modifier.testTag(rootTag)),
                 state = infoList,
                 contentPadding = PaddingValues(bottom = 36.dp),
@@ -283,14 +296,7 @@ private fun CinemaDetailContent(
                                         contentDescription = "$title 完整海报",
                                         contentScale = ContentScale.Fit,
                                         onError = { failedCoverUrls = failedCoverUrls + coverUrl },
-                                        onSuccess = { result ->
-                                            posterLoaded = true
-                                            val w = result.painter.intrinsicSize.width
-                                            val h = result.painter.intrinsicSize.height
-                                            if (w > 0f && h > 0f && w.isFinite() && h.isFinite()) {
-                                                posterRatio = (w / h).coerceIn(0.62f, 0.85f)
-                                            }
-                                        },
+                                        onSuccess = { posterLoaded = true },
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -412,15 +418,18 @@ private fun CinemaDetailContent(
                 }
             }
 
-            Box(Modifier.align(Alignment.TopStart)
-                .then(if (wide) Modifier else Modifier.statusBarsPadding())
-                .padding(horizontal = 10.dp, vertical = 6.dp)) {
-                CouiBackButton(
-                    onClick = model::closeDetail,
-                    modifier = Modifier.testTag("detail_back"),
-                    tint = COUITheme.colorScheme.labelOnColor,
-                    iconBackground = Color.Black.copy(alpha = 0.52f),
-                )
+            // Portrait gets its back button from the host's top bar; the wide layout has no
+            // top bar, so it keeps the floating button over the info pane.
+            if (wide) {
+                Box(Modifier.align(Alignment.TopStart)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    CouiBackButton(
+                        onClick = model::closeDetail,
+                        modifier = Modifier.testTag("detail_back"),
+                        tint = COUITheme.colorScheme.labelOnColor,
+                        iconBackground = Color.Black.copy(alpha = 0.52f),
+                    )
+                }
             }
 
             // Keep light status-bar icons while the blurred backdrop is visibly behind the transparent bar
@@ -428,22 +437,49 @@ private fun CinemaDetailContent(
         }
     }
 
-    if (wide) {
-        Row(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard).testTag(rootTag).statusBarsPadding()) {
-            Box(Modifier.weight(1f).fillMaxHeight()) { infoPane() }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(COUITheme.colorScheme.divider))
-            CouiLazyColumn(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                state = wideEpisodeList,
-                contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                detailLoadState(state, model)
-                episodes()
+    // The page lives in CouiScreenHost like the other full pages: the host records the
+    // content into the page backdrop (consumed by the top bar glow below and by panel
+    // blurs inside the page) and the portrait top bar is a real COUI bar — transparent
+    // over the hero, with the progressive TopAppBarGlow taking over as the list scrolls.
+    // The wide layout keeps its floating back button and gets no top bar.
+    CouiScreenHost(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            if (!wide) {
+                SmallTopAppBar(
+                    title = "",
+                    color = topBarColor(),
+                    glow = topBarGlow(scrollBehavior),
+                    navigationIcon = {
+                        CouiBackButton(
+                            onClick = model::closeDetail,
+                            modifier = Modifier.testTag("detail_back"),
+                            tint = COUITheme.colorScheme.labelOnColor,
+                            iconBackground = Color.Black.copy(alpha = 0.52f),
+                        )
+                    },
+                    scrollBehavior = scrollBehavior,
+                )
             }
+        },
+    ) { _ ->
+        if (wide) {
+            Row(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard).testTag(rootTag).statusBarsPadding()) {
+                Box(Modifier.weight(1f).fillMaxHeight()) { infoPane() }
+                Box(Modifier.width(1.dp).fillMaxHeight().background(COUITheme.colorScheme.divider))
+                CouiLazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    state = wideEpisodeList,
+                    contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    detailLoadState(state, model)
+                    episodes()
+                }
+            }
+        } else {
+            infoPane()
         }
-    } else {
-        infoPane()
     }
 
     if (detail != null && detail.id == card.id) {
