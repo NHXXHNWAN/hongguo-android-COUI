@@ -63,7 +63,7 @@ class StartupLayoutTest {
             .commit()
         try {
             check(write(savedStyle, savedNav))
-            ActivityScenario.launch(MainActivity::class.java).use(block)
+            withStartupLoginPreference(true) { ActivityScenario.launch(MainActivity::class.java).use(block) }
         } finally {
             check(write(previousStyle, previousNav))
         }

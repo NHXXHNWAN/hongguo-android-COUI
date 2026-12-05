@@ -1,7 +1,6 @@
 package com.hongguo.android
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,12 +18,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,18 +45,22 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hongguo.account.AccountViewModel
 import com.hongguo.android.ui.coui.CouiPageScaffold
+import com.hongguo.android.ui.coui.mergedWith
 import com.hongguo.android.ui.coui.CouiTopBarStyle
 import com.hongguo.android.ui.coui.isWideWindow
 import com.hongguo.android.ui.coui.panelBlur
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.TabRow
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Close
+import io.github.suqi8.coui.kmp.icon.extended.Edit
 import io.github.suqi8.coui.kmp.icon.extended.Favorites
+import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
@@ -66,14 +68,22 @@ import io.github.suqi8.coui.kmp.layout.DialogDefaults
 import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.overScrollVertical
-import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
-import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import java.util.Locale
 
 @Composable
 internal fun LibraryScreen(state: HongguoUiState, model: HongguoViewModel, accountModel: AccountViewModel) {
     CinemaChaseScreen(state = state, model = model, accountModel = accountModel, rootTag = "library_screen")
+}
+
+@Composable
+internal fun LibraryManageButton(managing: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.testTag("library_manage")) {
+        Icon(
+            imageVector = if (managing) COUIIcons.Ok else COUIIcons.Edit,
+            contentDescription = if (managing) "完成管理" else "管理片单",
+            tint = COUITheme.colorScheme.labelPrimary,
+        )
+    }
 }
 
 /**
@@ -90,7 +100,7 @@ internal fun CinemaChaseScreen(
 ) {
     val history = state.tab == AppTab.HISTORY
     val kind = if (history) "history" else "favorites"
-    val activeEntries = if (history) state.history else state.chaseFavorites.map { it.entry }
+    val activeEntries = if (history) state.history else remember(state.chaseFavorites) { state.chaseFavorites.map { it.entry } }
     val canManage = activeEntries.isNotEmpty() || (!history && state.history.isNotEmpty())
     val canClear = if (history) activeEntries.isNotEmpty() else state.historyOwnerId == null && state.favorites.isNotEmpty()
 
@@ -100,8 +110,9 @@ internal fun CinemaChaseScreen(
     val owner = accountModel.ownerKey
     var accountAction by rememberSaveable(state.tab) { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(canManage) { if (!canManage) managing = false }
+    LaunchedEffect(canClear) { if (!canClear) confirmClear = false }
     LaunchedEffect(owner) {
-        if (owner != null && accountAction?.first != owner) accountAction = null
+        if (accountAction?.first != owner) accountAction = null
     }
 
     val historyById = remember(state.history) { state.history.associateBy { it.card.id } }
@@ -111,192 +122,195 @@ internal fun CinemaChaseScreen(
     CouiPageScaffold(
         title = "片单",
         modifier = Modifier.fillMaxSize().testTag(rootTag),
-        topBarStyle = CouiTopBarStyle.SettingsHome,
+        topBarStyle = CouiTopBarStyle.Section,
         wide = isWideWindow(),
         actions = {
-            if (canManage) {
+            if (canManage) LibraryManageButton(managing) { managing = !managing }
+        },
+        topBarBottomContent = {
+            Column(Modifier.fillMaxWidth()) {
+                TabRow(
+                    tabs = listOf("收藏", "历史"),
+                    selectedTabIndex = if (history) 1 else 0,
+                    onTabSelected = { model.selectTab(if (it == 0) AppTab.FAVORITES else AppTab.HISTORY) },
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 4.dp)
+                        .testTag("library_tabs"),
+                )
                 if (managing && canClear) {
-                    TextButton("清空", onClick = { confirmClear = true }, modifier = Modifier.testTag("clear_$kind"))
+                    TextButton(
+                        text = if (history) "清空历史" else "清空收藏",
+                        onClick = { confirmClear = true },
+                        minHeight = 44.dp,
+                        modifier = Modifier.align(Alignment.End).padding(end = 16.dp).testTag("clear_$kind"),
+                    )
                 }
-                TextButton(if (managing) "完成" else "管理", onClick = { managing = !managing },
-                    modifier = Modifier.testTag("library_manage"))
+                accountAction?.takeIf { it.first == owner }?.let { (actionOwner, id) ->
+                    val busy = id in account.favoriteBusyIds
+                    val uncertain = id in account.favoriteUncertainIds
+                    val message = when {
+                        busy -> "正在同步收藏…"
+                        uncertain -> account.message ?: "本次收藏变更尚未确认。"
+                        else -> account.message
+                    }
+                    if (message != null) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            AccountNotice(message, when {
+                                busy -> null
+                                uncertain -> "核对状态"
+                                else -> "知道了"
+                            }, onAction = {
+                                if (actionOwner == accountModel.ownerKey) {
+                                    if (uncertain) {
+                                        accountModel.resolveFavorite(id)
+                                    } else {
+                                        accountAction = null
+                                        accountModel.consumeMessage()
+                                    }
+                                }
+                            }, enabled = !busy, tag = "chase_favorite_feedback")
+                        }
+                    }
+                }
             }
         },
     ) { scope ->
-        Column(Modifier.fillMaxSize().padding(scope.contentPadding)) {
-            TabRow(
-                tabs = listOf("收藏", "历史"),
-                selectedTabIndex = if (history) 1 else 0,
-                onTabSelected = { model.selectTab(if (it == 0) AppTab.FAVORITES else AppTab.HISTORY) },
-                modifier = Modifier.fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = if (wide) 0.dp else 8.dp, bottom = if (wide) 4.dp else 6.dp)
-                    .testTag("library_tabs"),
-            )
-
-            val itemPrefix = if (history) "history" else "favorite"
-            val error = state.libraryError ?: if (history) state.historyError else state.chaseFavoritesError
-            accountAction?.takeIf { owner == null || it.first == owner }?.let { (_, id) ->
-                val busy = id in account.favoriteBusyIds
-                val uncertain = id in account.favoriteUncertainIds
-                val message = when {
-                    busy -> "正在同步收藏…"
-                    uncertain -> account.message ?: "本次收藏变更尚未确认。"
-                    else -> account.message
-                }
-                if (message != null) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    AccountNotice(message, when {
-                        busy -> null
-                        uncertain -> "核对状态"
-                        else -> "知道了"
-                    }, onAction = {
-                        if (uncertain) {
-                            if (owner != null && owner == accountModel.ownerKey) accountModel.resolveFavorite(id)
-                        } else {
-                            accountAction = null
-                            accountModel.consumeMessage()
-                        }
-                    }, enabled = !busy && (!uncertain || owner != null), tag = "chase_favorite_feedback")
+        val itemPrefix = if (history) "history" else "favorite"
+        val error = state.libraryError ?: if (history) state.historyError else state.chaseFavoritesError
+        CouiLazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("${kind}_list"),
+            contentPadding = scope.contentPadding.mergedWith(PaddingValues(bottom = 24.dp)).plusNavClearance(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (error != null) {
+                item(key = "storage_error") {
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        FailurePanel(error, model::reloadLibrary, "${kind}_storage_retry")
+                    }
                 }
             }
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .overScrollVertical()
-                    .scrollEndHaptic()
-                    .testTag("${kind}_list"),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp).plusNavClearance(),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                flingBehavior = rememberCOUIFlingBehavior(),
-            ) {
-                if (error != null) {
-                    item(key = "storage_error") {
-                        Box(Modifier.padding(horizontal = 16.dp)) {
-                            FailurePanel(error, model::reloadLibrary, "${kind}_storage_retry")
-                        }
-                    }
-                }
 
-                // Continue-watching carousel on the favorites tab
-                if (!history && state.history.isNotEmpty()) {
-                    item(key = "resume_header") {
-                        PreferenceCategory(title = "继续观看")
-                    }
-                    item(key = "resume_carousel") {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(state.history.take(8), key = { "resume_${it.card.id}" }) { entry ->
-                                TheaterResumeCard(
-                                    entry = entry,
-                                    managing = managing,
-                                    onOpen = { model.openLibrary(entry) },
-                                    onRemove = { model.removeHistory(entry.card.id) },
-                                )
-                            }
-                        }
-                    }
+            // Continue-watching carousel on the favorites tab
+            if (!history && state.history.isNotEmpty()) {
+                item(key = "resume_header") {
+                    PreferenceCategory(title = "继续观看")
                 }
-
-                // Section header for the poster wall
-                item(key = "wall_header") {
-                    PreferenceCategory(
-                        title = if (history) "全部看过（${activeEntries.size}）" else "全部收藏（${activeEntries.size}）",
-                        endWidget = {
-                            if (managing && history) {
-                                Text("从本设备移除", color = COUITheme.colorScheme.primaryText,
-                                    style = COUITheme.textStyles.tag)
-                            }
-                        },
-                    )
-                }
-
-                if (activeEntries.isEmpty() && error == null) {
-                    item(key = "empty") {
-                        if (!history && account.busy && state.historyOwnerId != null) {
-                            Box(Modifier.padding(horizontal = 16.dp)) {
-                                AccountNotice("正在同步收藏…", tag = "chase_favorites_loading")
-                            }
-                        } else if (!history && state.history.isNotEmpty()) {
-                            // Compact refined card when user already has continue-watching items above
-                            Card(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                cornerRadius = 18.dp,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(COUITheme.colorScheme.containerRed),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(COUIIcons.Favorites, null, Modifier.size(20.dp), tint = COUITheme.colorScheme.primary)
-                                    }
-                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text("还没有收藏的剧集", color = COUITheme.colorScheme.labelPrimary,
-                                            style = COUITheme.textStyles.bodyM, fontWeight = FontWeight.SemiBold)
-                                        Text("在短剧详情页点星标收藏，喜欢的故事会留在海报墙中。",
-                                            color = COUITheme.colorScheme.labelSecondary,
-                                            style = COUITheme.textStyles.bodyXS)
-                                    }
-                                }
-                            }
-                        } else {
-                            Box(Modifier.padding(horizontal = 16.dp)) {
-                                EmptyPrompt(
-                                    title = if (history) "还没有观看记录" else "还没有收藏的剧集",
-                                    subtitle = if (history) "开始播放后，这里会记住集数和进度。"
-                                    else "在剧集详情或播放器中点收藏，喜欢的故事就会留在这里。",
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Three posters per row in portrait, six in landscape.
-                itemsIndexed(activeEntries.chunked(columns), key = { _, row -> "${kind}_row_${row.first().card.id}" }) { rowIndex, row ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .animateItem()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                item(key = "resume_carousel") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        row.forEachIndexed { column, entry ->
-                            val index = rowIndex * columns + column
-                            val favorite = if (history) null else state.chaseFavorites[index]
-                            val progressEntry = if (history) entry else historyById[entry.card.id] ?: entry
-                            CinemaPosterTile(
+                        items(state.history.take(8), key = { "resume_${it.card.id}" }) { entry ->
+                            TheaterResumeCard(
                                 entry = entry,
-                                progressEntry = progressEntry,
-                                isHistory = history,
                                 managing = managing,
-                                itemTag = "${itemPrefix}_item_$index",
-                                removeTag = "${itemPrefix}_remove_$index",
-                                modifier = Modifier.weight(1f),
                                 onOpen = { model.openLibrary(entry) },
-                                onRemove = {
-                                    if (favorite == null) {
-                                        model.removeHistory(entry.card.id)
-                                    } else {
-                                        if (favorite.inAccount && owner != null) {
-                                            accountModel.consumeMessage()
-                                            accountAction = owner to entry.card.id
-                                        }
-                                        model.removeFavorite(entry.card)
-                                    }
-                                },
+                                onRemove = { model.removeHistory(entry.card.id) },
                             )
                         }
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
+                }
+            }
+
+            // Section header for the poster wall
+            item(key = "wall_header") {
+                PreferenceCategory(
+                    title = if (history) "全部看过（${activeEntries.size}）" else "全部收藏（${activeEntries.size}）",
+                    endWidget = {
+                        if (managing && history) {
+                            Text("从本设备移除", color = COUITheme.colorScheme.primaryText,
+                                style = COUITheme.textStyles.tag)
+                        }
+                    },
+                )
+            }
+
+            if (activeEntries.isEmpty() && error == null) {
+                item(key = "empty") {
+                    if (!history && account.busy && state.historyOwnerId != null) {
+                        Box(Modifier.padding(horizontal = 16.dp)) {
+                            AccountNotice("正在同步收藏…", tag = "chase_favorites_loading")
+                        }
+                    } else if (!history && state.history.isNotEmpty()) {
+                        // Compact refined card when user already has continue-watching items above
+                        Card(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            cornerRadius = 18.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(COUITheme.colorScheme.containerRed),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(COUIIcons.Favorites, null, Modifier.size(20.dp), tint = COUITheme.colorScheme.primary)
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("还没有收藏的剧集", color = COUITheme.colorScheme.labelPrimary,
+                                        style = COUITheme.textStyles.bodyM, fontWeight = FontWeight.SemiBold)
+                                    Text("在短剧详情页点星标收藏，喜欢的故事会留在海报墙中。",
+                                        color = COUITheme.colorScheme.labelSecondary,
+                                        style = COUITheme.textStyles.bodyXS)
+                                }
+                            }
+                        }
+                    } else {
+                        Box(Modifier.padding(horizontal = 16.dp)) {
+                            EmptyPrompt(
+                                title = if (history) "还没有观看记录" else "还没有收藏的剧集",
+                                subtitle = if (history) "开始播放后，这里会记住集数和进度。"
+                                else "在剧集详情或播放器中点收藏，喜欢的故事就会留在这里。",
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Three posters per row in portrait, six in landscape.
+            itemsIndexed(activeEntries.chunked(columns), key = { _, row -> "${kind}_row_${row.first().card.id}" }) { rowIndex, row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateItem()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    row.forEachIndexed { column, entry ->
+                        val index = rowIndex * columns + column
+                        val favorite = if (history) null else state.chaseFavorites[index]
+                        val progressEntry = if (history) entry else historyById[entry.card.id] ?: entry
+                        CinemaPosterTile(
+                            entry = entry,
+                            progressEntry = progressEntry,
+                            isHistory = history,
+                            managing = managing,
+                            itemTag = "${itemPrefix}_item_$index",
+                            removeTag = "${itemPrefix}_remove_$index",
+                            modifier = Modifier.weight(1f),
+                            onOpen = { model.openLibrary(entry) },
+                            onRemove = {
+                                if (favorite == null) {
+                                    model.removeHistory(entry.card.id)
+                                } else if (owner == accountModel.ownerKey) {
+                                    if (favorite.inAccount && owner != null) {
+                                        accountModel.consumeMessage()
+                                        accountAction = owner to entry.card.id
+                                    }
+                                    model.removeFavorite(entry.card)
+                                }
+                            },
+                        )
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -322,97 +336,93 @@ private fun TheaterResumeCard(
     val pct = if (entry.card.episodeCount > 0) {
         ((ep.toFloat() / entry.card.episodeCount).coerceIn(0.01f, 1f) * 100).toInt()
     } else null
-    val shape = RoundedCornerShape(20.dp)
-
-    Row(
-        modifier = Modifier
-            .width(264.dp)
-            .clip(shape)
-            .background(Color(0xFF2B1814))
-            // 深色卡片上的白色细边（alpha 白，非主题色）：勾出卡片边缘。
-            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
-            .testTag("chase_resume_${entry.card.id}")
-            .clickable(role = Role.Button, onClick = onOpen)
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    val colors = COUITheme.colorScheme
+    Card(
+        modifier = Modifier.width(264.dp).testTag("chase_resume_${entry.card.id}"),
+        insideMargin = PaddingValues(10.dp),
+        onClick = onOpen,
     ) {
-        Cover(entry.card.cover, entry.card.title, Modifier.width(80.dp).aspectRatio(DramaPosterRatio))
-        Column(
-            modifier = Modifier.weight(1f).heightIn(min = 112.dp).padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Cover(entry.card.cover, Modifier.width(80.dp).aspectRatio(DramaPosterRatio))
+            Column(
+                modifier = Modifier.weight(1f).heightIn(min = 112.dp).padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.18f))
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = entry.completedCaption ?: "接着看 · 第 $ep 集",
-                        color = Color.White,
-                        style = COUITheme.textStyles.tag,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                if (managing) {
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.62f))
-                            .clickable(role = Role.Button, onClick = onRemove)
-                            .semantics { contentDescription = "从本设备移除《${entry.card.title}》的观看记录" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(COUIIcons.Close, null, Modifier.size(15.dp), tint = Color.White)
-                    }
-                } else if (pct != null) {
-                    Text(
-                        text = "$pct%",
-                        color = Color.White.copy(alpha = 0.82f),
-                        style = COUITheme.textStyles.tag,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = entry.card.title,
-                        color = Color.White,
-                        style = COUITheme.textStyles.bodyL,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
                             .clip(CircleShape)
-                            .background(COUITheme.colorScheme.primary),
+                            .background(colors.container4)
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(COUIIcons.Play, null, Modifier.size(18.dp), tint = COUITheme.colorScheme.onPrimary)
+                        Text(
+                            text = entry.completedCaption ?: "接着看 · 第 $ep 集",
+                            color = colors.labelPrimary,
+                            style = COUITheme.textStyles.tag,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    if (managing) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(colors.containerSolid)
+                                .clickable(role = Role.Button, onClick = onRemove)
+                                .semantics { contentDescription = "从本设备移除《${entry.card.title}》的观看记录" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(COUIIcons.Close, null, Modifier.size(15.dp), tint = colors.labelSecondary)
+                        }
+                    } else if (pct != null) {
+                        Text(
+                            text = "$pct%",
+                            color = colors.labelSecondary,
+                            style = COUITheme.textStyles.tag,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
-                WatchProgress(
-                    entry = entry,
-                    track = Color.White.copy(alpha = 0.28f),
-                    fill = Color.White,
-                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = entry.card.title,
+                            color = colors.labelPrimary,
+                            style = COUITheme.textStyles.bodyL,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(colors.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(COUIIcons.Play, null, Modifier.size(18.dp), tint = colors.onPrimary)
+                        }
+                    }
+                    WatchProgress(
+                        entry = entry,
+                        track = colors.container12,
+                        fill = colors.primary,
+                    )
+                }
             }
         }
     }
@@ -447,14 +457,7 @@ private fun CinemaPosterTile(
             .testTag(itemTag),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(DramaPosterRatio)
-                .clip(RoundedCornerShape(16.dp))
-                .background(COUITheme.colorScheme.container4),
-        ) {
-            Cover(entry.card.cover, entry.card.title, Modifier.fillMaxSize())
+        Cover(entry.card.cover, Modifier.fillMaxWidth().aspectRatio(DramaPosterRatio)) {
             // 海报底部渐变遮罩：保证白字在任何海报上都可读，是图片上的遮罩不是 UI 主题色，保留黑色 alpha。
             Box(
                 modifier = Modifier
@@ -467,7 +470,7 @@ private fun CinemaPosterTile(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 6.dp, end = 6.dp, bottom = if (showBar) 8.dp else 6.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.48f))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center,
@@ -543,8 +546,7 @@ internal fun LibraryPosterCell(
             .testTag(tag),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(DramaPosterRatio).clip(RoundedCornerShape(14.dp))) {
-            Cover(entry.card.cover, entry.card.title, Modifier.fillMaxSize())
+        Cover(entry.card.cover, Modifier.fillMaxWidth().aspectRatio(DramaPosterRatio)) {
             // 海报底部进度条：轨道是海报上的白色半透明，填充用 COUI primary。
             if (showProgress) WatchProgress(entry, track = Color.White.copy(alpha = .3f),
                 fill = COUITheme.colorScheme.primary, modifier = Modifier.align(Alignment.BottomCenter))
@@ -571,15 +573,16 @@ internal fun LocalLibraryList(
     managing: Boolean,
     model: HongguoViewModel,
     modifier: Modifier,
-    error: String? = null,
+    error: String?,
+    hostPadding: PaddingValues,
 ) {
     val kind = if (history) "history" else "favorites"
     val itemPrefix = if (history) "history" else "favorite"
     // 横屏一行 6 个，竖屏仍是 3 个。
     val columns = if (isWideLayout()) 6 else 3
-    LazyColumn(
+    CouiLazyColumn(
         modifier.testTag("${kind}_list"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp).plusNavClearance(),
+        contentPadding = hostPadding.mergedWith(PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp)),
     ) {
         if (error != null) item { FailurePanel(error, model::reloadLibrary, "${kind}_storage_retry") }
         if (history && managing && entries.isNotEmpty()) item {

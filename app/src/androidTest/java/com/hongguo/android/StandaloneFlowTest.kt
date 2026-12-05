@@ -28,7 +28,8 @@ import java.io.File
 /** Real upstream -> Android processing -> rendered video, without a local server. */
 @RunWith(AndroidJUnit4::class)
 class StandaloneFlowTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0) val startup = startupLoginCompletedRule()
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     @Test fun searchSelectPrepareAndRenderOnDevice() {

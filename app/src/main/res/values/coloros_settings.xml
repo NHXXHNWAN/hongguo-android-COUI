@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">软件设置</string>
+    <string name="settings_software_update">软件更新</string>
+    <string name="settings_update_available">新版 %1$s</string>
+    <string name="settings_update_downloading">下载中</string>
+    <string name="settings_update_install_ready">待安装</string>
+    <string name="settings_preferences">应用偏好</string>
+    <string name="settings_management">账号与存储</string>
+    <string name="settings_appearance">外观设置</string>
+    <string name="settings_appearance_summary">颜色、布局与电视模式</string>
+    <string name="settings_playback">播放设置</string>
+    <string name="settings_playback_summary">清晰度、倍速和手势</string>
+    <string name="settings_account">账号设置</string>
+    <string name="settings_account_summary">登录与观看进度同步</string>
+    <string name="settings_storage">存储设置</string>
+    <string name="settings_storage_summary">查看和清理缓存</string>
+    <string name="settings_measure_pending">计算中…</string>
+    <string name="settings_display_appearance">外观</string>
+    <string name="settings_color_mode">外观模式</string>
+    <string name="settings_page_layout">页面布局</string>
+    <string name="settings_display_device">设备显示</string>
+    <string name="settings_about">关于软件</string>
+    <string name="settings_about_app_name">红果独立版</string>
+    <string name="settings_about_version">Android %1$s（Build %2$d）</string>
+    <string name="settings_about_open_source">开源信息</string>
+    <string name="settings_about_repository">开源项目与发布页</string>
+    <string name="settings_about_license">开源许可</string>
+    <string name="settings_account_privacy">登录后自动合并收藏和观看历史。开启同步后只上传新的观看进度。登录信息加密保存在本机。</string>
+    <string name="settings_storage_privacy">清理缓存会删除所选的临时文件，保留登录状态、收藏与观看记录。</string>
+</resources>

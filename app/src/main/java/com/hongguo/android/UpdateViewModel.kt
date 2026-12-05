@@ -37,6 +37,8 @@ data class UpdateUiState(
     val source: UpdateSource = UpdateSource.AUTO,
     val activeSource: UpdateSource? = null,
     val automaticChecksEnabled: Boolean = true,
+    val publishedRelease: AppUpdate? = null,
+    val canInstallOfficialUpdates: Boolean = true,
 )
 
 class UpdateViewModel internal constructor(
@@ -50,6 +52,7 @@ class UpdateViewModel internal constructor(
     private val createInstallerIntent: ((File) -> Intent)? = null,
     private val createPermissionIntent: (() -> Intent)? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val canInstallOfficialUpdates: Boolean = true,
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
         application,
@@ -57,12 +60,14 @@ class UpdateViewModel internal constructor(
         { source, onSource ->
             UpdateRepository().check(BuildConfig.UPDATE_MANIFEST_URL, BuildConfig.UPDATE_REPOSITORY, source, onSource)
         },
+        canInstallOfficialUpdates = BuildConfig.APPLICATION_ID == "com.hongguo.android",
     )
 
     private val installer = UpdateInstaller(application)
     private val mutableState = MutableStateFlow(UpdateUiState(source = runCatching {
         UpdateSource.valueOf(preferences.getString("source", UpdateSource.AUTO.name).orEmpty())
-    }.getOrDefault(UpdateSource.AUTO), automaticChecksEnabled = preferences.getBoolean("automatic_checks", true)))
+    }.getOrDefault(UpdateSource.AUTO), automaticChecksEnabled = preferences.getBoolean("automatic_checks", true),
+        canInstallOfficialUpdates = canInstallOfficialUpdates))
     val state = mutableState.asStateFlow()
     private var checkingJob: Job? = null
     private var downloadJob: Job? = null
@@ -150,7 +155,7 @@ class UpdateViewModel internal constructor(
         val version = ++checkVersion
         val source = state.value.source
         checkWasRequestedManually = manual
-        mutableState.update { it.copy(visible = manual, checking = true, update = null,
+        mutableState.update { it.copy(visible = manual, checking = true, update = null, publishedRelease = null,
             downloadedFile = null, pendingAutoInstall = false, backgroundDownloading = false,
             error = null, status = "正在检查更新…", installPermissionRequired = false, activeSource = null) }
         checkingJob = viewModelScope.launch {
@@ -160,12 +165,13 @@ class UpdateViewModel internal constructor(
                         status = "正在通过${active.label}检查更新…") }
                 }
                 if (version != checkVersion) return@launch
-                val newer = update.isNewerThan(installedVersionCode)
+                val newer = canInstallOfficialUpdates && update.isNewerThan(installedVersionCode)
                 val supported = update.minSdk <= deviceSdk
                 mutableState.update { it.copy(visible = checkWasRequestedManually || (newer && supported), checking = false,
-                    update = update.takeIf { newer && supported },
+                    update = update.takeIf { newer && supported }, publishedRelease = update,
                     status = when {
-                        !newer -> "当前已是最新版本（${BuildConfig.VERSION_NAME}）"
+                        !canInstallOfficialUpdates -> "已获取正式版发布信息"
+                        !newer -> "当前已是最新版本"
                         !supported -> "新版本暂不支持当前系统"
                         else -> "发现新版本 ${update.versionName}"
                     }, error = if (newer && !supported) "新版本需要更新的 Android 系统。" else null) }

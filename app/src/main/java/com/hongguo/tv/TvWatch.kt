@@ -66,7 +66,7 @@ private fun WatchDetail(state: HongguoUiState, model: HongguoViewModel, account:
     Row(Modifier.fillMaxSize().background(Color(0xff171518)).padding(horizontal = 34.dp, vertical = 23.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         Column(Modifier.width(145.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
             TvButton("返回", model::closeDetail, Modifier.focusRequester(back))
-            Cover(detail?.cover ?: card.cover, card.title, Modifier.fillMaxWidth().aspectRatio(.69f))
+            Cover(detail?.cover ?: card.cover, Modifier.fillMaxWidth().aspectRatio(.69f))
             val count = episodes.size.takeIf { it > 0 } ?: card.episodeCount
             if (count > 0) Text("全 $count 集", color = secondaryText)
         }

@@ -21,7 +21,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class AccountUiFlowTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0) val startup = startupLoginCompletedRule()
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun rotatingAccountKeepsTheLoginDraftAndSelectedMethod() {
         fun rotate(orientation: Int, requested: Int) {
@@ -46,6 +47,8 @@ class AccountUiFlowTest {
         rotate(Configuration.ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
         compose.onNodeWithTag("account_wide_identity").assertDoesNotExist()
         compose.onNodeWithTag("account_method_qr").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("account_method_sms").performScrollTo().performClick()
+        phone.performScrollTo().assertTextContains("123")
     }
 
     @Test fun accountEntryDoesNotMoveGuestRecordsOrSendAnInvalidPhone() {

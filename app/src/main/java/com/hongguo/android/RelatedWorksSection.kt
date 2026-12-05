@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,23 +91,17 @@ internal fun RelatedWorksSection(
                     modifier = Modifier
                         .width(104.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = cardClickable) {
+                        .clickable(enabled = cardClickable, role = Role.Button) {
                             if (work.upcoming) onReserve() else model.openDrama(work.toCard())
                         }
                         .testTag("related_${work.series.id}"),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp)
-                            .clip(RoundedCornerShape(12.dp)),
-                    ) {
-                        Cover(work.series.cover, work.series.title, Modifier.fillMaxSize())
+                    Cover(work.series.cover, Modifier.fillMaxWidth().height(140.dp)) {
 
                         // Season / relation badge anchored neatly inside the top-left of the poster.
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = CircleShape,
                             color = Color.Black.copy(alpha = 0.72f),
                             border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.14f)),
                             modifier = Modifier
@@ -129,7 +124,7 @@ internal fun RelatedWorksSection(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
-                                    .height(56.dp)
+                                    .height(68.dp)
                                     .background(posterScrim),
                             )
                             val pillColor = when {
@@ -149,11 +144,11 @@ internal fun RelatedWorksSection(
                                     .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
                                     .padding(6.dp)
-                                    .height(28.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("related_reserve_${work.series.id}"),
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 6.dp),
                                     horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -175,7 +170,8 @@ internal fun RelatedWorksSection(
                                         color = pillContentColor,
                                         style = COUITheme.textStyles.bodyXS,
                                         fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }

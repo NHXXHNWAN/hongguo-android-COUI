@@ -41,10 +41,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import com.hongguo.android.ui.coui.CouiLazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -53,13 +53,12 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import com.hongguo.android.ui.coui.couiVerticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import com.hongguo.android.ui.coui.CouiPageScaffold
 import com.hongguo.android.ui.coui.CouiTopBarStyle
-import com.hongguo.android.ui.coui.couiPageScroll
 import com.hongguo.android.ui.coui.mergedWith
 import com.hongguo.android.ui.coui.panelBlur
 import io.github.suqi8.coui.kmp.basic.BasicComponent
@@ -82,16 +81,19 @@ import io.github.suqi8.coui.kmp.basic.topAppBarSearchContent
 import io.github.suqi8.coui.kmp.basic.topAppBarSearchResults
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
 import io.github.suqi8.coui.kmp.icon.extended.Close
+import io.github.suqi8.coui.kmp.icon.extended.Favorites
+import io.github.suqi8.coui.kmp.icon.extended.FavoritesFill
 import io.github.suqi8.coui.kmp.icon.extended.GridView
 import io.github.suqi8.coui.kmp.icon.extended.Info
 import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.icon.extended.Search
 import io.github.suqi8.coui.kmp.icon.extended.Tune
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.overlay.OverlayBottomSheet
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -142,22 +144,26 @@ private val FeedTextShadow = Shadow(color = Color.Black.copy(alpha = 0.65f), off
 
 @Composable
 internal fun ImmersiveHome(state: HongguoUiState, model: HongguoViewModel, railClearance: Dp = 0.dp) {
-    val items = state.home.items
+    val home = state.home
+    val items = home.items
     val wide = isWideLayout()
-    var topHolding by remember { mutableStateOf(false) }
+    val pager = if (items.isNotEmpty()) rememberPagerState(pageCount = { items.size }) else null
+    val homeVisible = LocalPageActive.current && state.tab == AppTab.HOME && state.selectedCard == null && !state.playerOpen
+    // Only the settled page of a visible, unobscured home plays; anything else releases the preview.
+    val preview = if (pager != null) rememberFeedPreview(items.getOrNull(pager.settledPage), homeVisible, model) else null
     val colors = COUITheme.colorScheme
     val styles = COUITheme.textStyles
     // 视频底色：播放器表面与黑边本身就是黑色，不是 UI 配色，保留 Color.Black。
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("immersive_home")) {
         when {
-            items.isEmpty() && (state.home.loading || !state.home.loaded) -> Row(Modifier.align(Alignment.Center),
+            pager == null && (home.loading || !home.loaded) -> Row(Modifier.align(Alignment.Center),
                 verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(strokeWidth = 2.dp, size = 20.dp, colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = colors.labelOnColor, backgroundColor = Color.Transparent))
                 Text("正在准备推荐…", Modifier.padding(start = 12.dp), color = colors.labelOnColor.copy(alpha = .8f), style = styles.bodyM)
             }
-            items.isEmpty() -> Column(Modifier.align(Alignment.Center).padding(24.dp),
+            pager == null -> Column(Modifier.align(Alignment.Center).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(state.home.error ?: "这一组暂时没有剧集", color = colors.labelOnColor, style = styles.bodyL)
+                Text(home.error ?: "这一组暂时没有剧集", color = colors.labelOnColor, style = styles.bodyL)
                 // COUI 没有 OutlinedButton：暗场视频上用半透明按钮代替描边按钮。
                 Button(onClick = model::refreshHome, colors = ButtonDefaults.buttonColorsTransparent(),
                     modifier = Modifier.testTag("immersive_retry")) {
@@ -165,24 +171,21 @@ internal fun ImmersiveHome(state: HongguoUiState, model: HongguoViewModel, railC
                 }
             }
             else -> {
-                val pager = rememberPagerState(pageCount = { items.size })
-                LaunchedEffect(pager.currentPage, items.size, state.home.error) {
-                    if (pager.currentPage >= items.size - 3 && state.home.hasMore && state.home.error == null) model.loadMoreHome()
+                val currentPage = pager.currentPage
+                LaunchedEffect(currentPage, home, homeVisible) {
+                    if (homeVisible && currentPage >= items.size - 3 && home.hasMore &&
+                        !home.loading && !home.loadingMore && home.error == null
+                    ) model.loadMoreHome()
                 }
-                // Only the settled page of a visible, unobscured home plays; anything else releases the preview.
-                val previewEnabled = LocalPageActive.current && state.tab == AppTab.HOME && state.selectedCard == null && !state.playerOpen
-                val preview = rememberFeedPreview(items.getOrNull(pager.settledPage), previewEnabled, model)
-                topHolding = preview.holding
                 VerticalPager(state = pager, modifier = Modifier.fillMaxSize().testTag("immersive_feed"),
                     key = { items.getOrNull(it)?.id ?: it }, beyondViewportPageCount = 1) { page ->
                     val card = items.getOrNull(page) ?: return@VerticalPager
                     val watchedEpisode = state.history.firstOrNull { it.card.id == card.id }?.episodeIndex?.takeIf { it > 1 }
                     ImmersiveFeedPage(card, page, state.chaseFavorites.any { it.entry.card.id == card.id }, watchedEpisode, model,
-                        preview.takeIf { it.cardId == card.id }, railClearance)
+                        preview?.takeIf { it.cardId == card.id }, railClearance)
                 }
                 // On the last page, say why nothing follows instead of letting the swipe silently do nothing.
-                if (pager.currentPage >= items.lastIndex) {
-                    val home = state.home
+                if (currentPage >= items.lastIndex) {
                     val (message, action, onAction) = when {
                         home.error != null -> Triple(home.error, "重试", model::loadMoreHome)
                         home.loadingMore -> Triple("正在加载更多…", null, {})
@@ -203,36 +206,39 @@ internal fun ImmersiveHome(state: HongguoUiState, model: HongguoViewModel, railC
                 }
             }
         }
-        val topBarAlpha by animateFloatAsState(if (topHolding) 0.14f else 1f, tween(200), label = "immersive_top_alpha")
-        // Feed switcher and search float above the feed. On a landscape screen the status bar gap is kept tight:
-        // no extra 6dp on top and no 8dp inside the tabs, so the row sits right under the bar instead of leaving a band.
-        Row(Modifier.fillMaxWidth().alpha(topBarAlpha).statusBarsPadding().padding(top = if (wide) 0.dp else 6.dp, start = 12.dp + railClearance, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = model::refreshHome, modifier = Modifier.testTag("immersive_refresh")) {
-                Icon(COUIIcons.Refresh, "刷新推荐", tint = colors.labelOnColor)
-            }
-            // 竖屏保留 tab 下划线；横屏不画：下划线离文字太远，而且压在画面上显乱。
-            // 视频上的 tab 仍用原来的滑动下划线（COUI TabRow 是为页面底色设计的，盖在视频上会带底色），
-            // 颜色改走 labelOnColor 槽位。
-            val tabs = rememberTabIndicator()
-            Row(Modifier.weight(1f).then(if (wide) Modifier else Modifier.slidingIndicator(tabs, state.homeFeed, CoralGlow)),
-                horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.Bottom) {
-                listOf(HomeFeed.LATEST to "最新", HomeFeed.COMIC to "漫剧", HomeFeed.GUESS to "推荐").forEach { (feed, label) ->
-                    val selected = state.homeFeed == feed
-                    val color by animatedTabColor(selected, Color.White, Color.White.copy(alpha = .72f))
-                    Column(Modifier.tabAnchor(tabs, feed).quietSelectable(selected) { model.selectHomeFeed(feed) }
-                        .heightIn(min = 44.dp).testTag("immersive_feed_${feed.name.lowercase()}").padding(top = if (wide) 0.dp else 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(label, color = color, fontSize = animatedTabSize(selected, 17.sp, 15.sp),
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            style = TextStyle(shadow = FeedTextShadow))
-                        Spacer(Modifier.height(3.dp))
+        val topBarAlpha by animateFloatAsState(if (preview?.holding == true) 0.14f else 1f, tween(200), label = "immersive_top_alpha")
+        // A single gradient covers the video behind both the status icons and the feed controls.
+        Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(
+            0f to Color.Black.copy(alpha = .60f), .6f to Color.Black.copy(alpha = .32f), 1f to Color.Transparent,
+        ))) {
+            Row(Modifier.fillMaxWidth().alpha(topBarAlpha).statusBarsPadding().padding(start = 8.dp + railClearance, end = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = model::refreshHome, modifier = Modifier.testTag("immersive_refresh")) {
+                    Icon(COUIIcons.Refresh, "刷新推荐", tint = colors.labelOnColor)
+                }
+                // 竖屏保留 tab 下划线；横屏不画：下划线离文字太远，而且压在画面上显乱。
+                // 视频上的 tab 仍用原来的滑动下划线（COUI TabRow 是为页面底色设计的，盖在视频上会带底色），
+                // 颜色改走 labelOnColor 槽位。
+                val tabs = rememberTabIndicator()
+                Row(Modifier.weight(1f).then(if (wide) Modifier else Modifier.slidingIndicator(tabs, state.homeFeed, CoralGlow)),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.Bottom) {
+                    listOf(HomeFeed.LATEST to "最新", HomeFeed.COMIC to "漫剧", HomeFeed.GUESS to "推荐").forEach { (feed, label) ->
+                        val selected = state.homeFeed == feed
+                        val color by animatedTabColor(selected, Color.White, Color.White.copy(alpha = .72f))
+                        Column(Modifier.tabAnchor(tabs, feed).quietSelectable(selected) { model.selectHomeFeed(feed) }
+                            .heightIn(min = 48.dp).testTag("immersive_feed_${feed.name.lowercase()}").padding(horizontal = 6.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(label, color = color, fontSize = animatedTabSize(selected, 17.sp, 15.sp),
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                style = TextStyle(shadow = FeedTextShadow))
+                            Spacer(Modifier.height(3.dp))
+                        }
                     }
                 }
-            }
-            IconButton(onClick = { model.selectTab(AppTab.SEARCH) }, modifier = Modifier.testTag("immersive_search")) {
-                Icon(COUIIcons.Search, "搜索", tint = colors.labelOnColor)
+                IconButton(onClick = { model.selectTab(AppTab.SEARCH) }, modifier = Modifier.testTag("immersive_search")) {
+                    Icon(COUIIcons.Search, "搜索", tint = colors.labelOnColor)
+                }
             }
         }
     }
@@ -278,7 +284,7 @@ private fun ImmersiveFeedPage(card: DramaCard, page: Int, favorite: Boolean, wat
                     .border(0.75.dp, Color.White.copy(alpha = 0.24f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(AppIcons.Play, "已暂停", Modifier.size(36.dp), tint = Color.White.copy(alpha = .94f))
+                Icon(COUIIcons.Play, "已暂停", Modifier.size(36.dp), tint = Color.White.copy(alpha = .94f))
             }
         }
         Box(Modifier.fillMaxWidth().height(topScrim).background(Brush.verticalGradient(
@@ -381,7 +387,7 @@ private fun FeedTitle(card: DramaCard, page: Int, roomy: Boolean, onOpenDetail: 
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = AppIcons.ChevronRight,
+                imageVector = COUIIcons.ChevronForward,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = .95f),
                 modifier = Modifier.size(14.dp),
@@ -410,9 +416,9 @@ private fun FeedTitle(card: DramaCard, page: Int, roomy: Boolean, onOpenDetail: 
 @Composable
 private fun FeedActionRail(card: DramaCard, page: Int, favorite: Boolean, model: HongguoViewModel, spacing: Dp) {
     Column(verticalArrangement = Arrangement.spacedBy(spacing), horizontalAlignment = Alignment.CenterHorizontally) {
-        RailAction(if (favorite) AppIcons.StarFilled else AppIcons.Star, if (favorite) "已收藏" else "收藏",
+        RailAction(if (favorite) COUIIcons.FavoritesFill else COUIIcons.Favorites, if (favorite) "已收藏" else "收藏",
             tint = if (favorite) Gold else Color.White, tag = "immersive_favorite_$page") { model.toggleFavorite(card) }
-        RailAction(AppIcons.Grid, "选集", tag = "immersive_episodes_$page") { model.openDrama(card) }
+        RailAction(COUIIcons.GridView, "选集", tag = "immersive_episodes_$page") { model.openDrama(card) }
     }
 }
 
@@ -432,7 +438,7 @@ private fun FeedPlayButton(card: DramaCard, page: Int, preview: FeedPreviewUi?, 
         animationSpec = tween(260, easing = LinearEasing),
         label = "immersive_play_progress",
     )
-    val shape = RoundedCornerShape(12.dp)
+    val shape = SquircleShape(16.dp)
     val height = if (roomy) 46.dp else 42.dp
     Surface(
         onClick = {
@@ -478,7 +484,7 @@ private fun FeedPlayButton(card: DramaCard, page: Int, preview: FeedPreviewUi?, 
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    Icon(if (target != null) AppIcons.SkipNext else AppIcons.Play, null, Modifier.size(18.dp), tint = Color.White)
+                    Icon(if (target != null) AppIcons.SkipNext else COUIIcons.Play, null, Modifier.size(18.dp), tint = Color.White)
                     Spacer(Modifier.width(6.dp))
                     Text(if (target != null) "继续播放" else "立即播放", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                     if (target != null) Text(" · 第 ${target.index} 集", fontSize = 13.sp, color = Color.White.copy(alpha = .88f))
@@ -492,7 +498,7 @@ private fun FeedPlayButton(card: DramaCard, page: Int, preview: FeedPreviewUi?, 
 @Composable
 private fun RailAction(icon: ImageVector, label: String, tint: Color = COUITheme.colorScheme.labelOnColor,
                        tag: String, onClick: () -> Unit) {
-    Column(Modifier.widthIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick)
+    Column(Modifier.widthIn(min = 48.dp).clip(SquircleShape(14.dp)).clickable(role = Role.Button, onClick = onClick)
         .testTag(tag).padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(30.dp))
@@ -510,7 +516,7 @@ private fun RailAction(icon: ImageVector, label: String, tint: Color = COUITheme
 internal fun ImmersiveTheater(state: HongguoUiState, model: HongguoViewModel) {
     var showFilters by rememberSaveable { mutableStateOf(false) }
     val items = state.category.items
-    val ranked = items.take(3)
+    val ranked = remember(items) { items.take(3) }
     val grid = rememberLazyGridState()
     val wide = isWideLayout()
     val colors = COUITheme.colorScheme
@@ -521,9 +527,6 @@ internal fun ImmersiveTheater(state: HongguoUiState, model: HongguoViewModel) {
     val matches = remember(query, items) {
         if (query.isBlank()) emptyList() else items.filter { it.title.contains(query, ignoreCase = true) }
     }
-    LoadAheadEffect(state.category, { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 },
-        { grid.layoutInfo.totalItemsCount }, state.browseDraft == state.browseApplied, model::loadMoreBrowse)
-
     CouiPageScaffold(
         title = "剧场",
         topBarStyle = CouiTopBarStyle.SettingsHome,
@@ -559,24 +562,23 @@ internal fun ImmersiveTheater(state: HongguoUiState, model: HongguoViewModel) {
                                 },
                                 dividerColor = colors.divider,
                                 right = {
-                                    TheaterGrid(state, model, grid, scope, ranked, headerInLeft = true,
+                                    TheaterGrid(state, model, grid, ranked, headerInLeft = true,
                                         PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp).plusNavClearance()) { showFilters = true }
                                 },
                             )
                         }
                     } else {
-                        TheaterGrid(state, model, grid, scope, ranked, headerInLeft = false,
+                        TheaterGrid(state, model, grid, ranked, headerInLeft = false,
                             scope.contentPadding.mergedWith(PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)).plusNavClearance()) { showFilters = true }
                     }
                 }
             }
             if (searchState.isResultsVisible) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().couiPageScroll().topAppBarSearchResults(searchState),
+                CouiLazyColumn(
+                    modifier = Modifier.fillMaxSize().topAppBarSearchResults(searchState),
                     state = searchResults,
                     contentPadding = scope.contentPadding.mergedWith(PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)).plusNavClearance(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    flingBehavior = rememberCOUIFlingBehavior(),
                 ) {
                     if (matches.isEmpty()) {
                         item { EmptyPrompt("没有找到相关剧集", "试试缩短关键词，或换个剧名再搜索。") }
@@ -607,23 +609,26 @@ internal fun ImmersiveTheater(state: HongguoUiState, model: HongguoViewModel) {
 /** 剧场网格：竖屏时顶部是剧种 tab、筛选与热播榜；横屏时它们在左栏，网格里不再画一遍。 */
 @Composable
 private fun TheaterGrid(state: HongguoUiState, model: HongguoViewModel, grid: androidx.compose.foundation.lazy.grid.LazyGridState,
-                        scope: com.hongguo.android.ui.coui.CouiPageContentScope, ranked: List<DramaCard>,
+                        ranked: List<DramaCard>,
                         headerInLeft: Boolean, contentPadding: PaddingValues, onShowFilters: () -> Unit) {
-    val items = state.category.items
+    val feed = state.category
+    val items = feed.items
+    val canLoadMore = state.browseDraft == state.browseApplied
     val colors = COUITheme.colorScheme
     val styles = COUITheme.textStyles
-    LazyVerticalGrid(columns = GridCells.Fixed(3), state = grid,
-        modifier = Modifier.fillMaxSize().couiPageScroll().testTag("theater_results"),
+    LoadAheadEffect(feed, { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 },
+        { grid.layoutInfo.totalItemsCount }, canLoadMore, model::loadMoreBrowse)
+    CouiLazyVerticalGrid(columns = GridCells.Fixed(3), state = grid,
+        modifier = Modifier.fillMaxSize().testTag("theater_results"),
         contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-        flingBehavior = rememberCOUIFlingBehavior()) {
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!headerInLeft) {
             item(span = { GridItemSpan(maxLineSpan) }) { TheaterGenres(state, model) }
             item(span = { GridItemSpan(maxLineSpan) }) { TheaterFilters(state, model, stacked = false, onMore = onShowFilters) }
             if (ranked.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { TheaterRanking(ranked, model, compact = false) }
         }
-        if (state.category.loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { DarkLoading("正在读取剧场…") }
-        if (state.category.loaded && !state.category.loading && items.isEmpty() && state.category.error == null)
+        if (feed.loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { DarkLoading("正在读取剧场…") }
+        if (feed.loaded && !feed.loading && items.isEmpty() && feed.error == null)
             item(span = { GridItemSpan(maxLineSpan) }) { EmptyPrompt("没有符合条件的剧集", "试试减少筛选条件，或切换类型。") }
         val featuredCount = ranked.size
         if (featuredCount > 0 && items.size > featuredCount) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -633,18 +638,20 @@ private fun TheaterGrid(state: HongguoUiState, model: HongguoViewModel, grid: an
         itemsIndexed(items.subList(featuredCount, items.size), key = { _, card -> card.id }) { index, card ->
             Column(Modifier.animateItem().clickable(role = Role.Button) { model.openDrama(card) }.testTag("theater_result_${index + featuredCount}"),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Cover(card.cover, card.title, Modifier.fillMaxWidth().aspectRatio(DramaPosterRatio))
+                Cover(card.cover, Modifier.fillMaxWidth().aspectRatio(DramaPosterRatio))
                 Text(card.title, color = colors.labelPrimary, style = styles.bodyS,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        state.category.error?.let { error -> item(span = { GridItemSpan(maxLineSpan) }) {
-            FailurePanel(error, if (items.isNotEmpty() && state.category.hasMore) model::loadMoreBrowse else model::applyBrowse, "theater_retry")
+        feed.error?.let { error -> item(span = { GridItemSpan(maxLineSpan) }) {
+            FailurePanel(error, if (canLoadMore && items.isNotEmpty() && feed.hasMore) model::loadMoreBrowse else model::applyBrowse, "theater_retry")
         } }
-        if (state.category.hasMore && items.isNotEmpty() && state.category.error == null) item(span = { GridItemSpan(maxLineSpan) }) {
-            LoadAheadFooter("theater_load_more")
+        if (feed.hasMore && items.isNotEmpty() && feed.error == null) item(span = { GridItemSpan(maxLineSpan) }) {
+            if (canLoadMore) LoadAheadFooter("theater_load_more")
+            else Text("请先应用新的筛选条件", Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                color = colors.labelSecondary, style = styles.bodyXS)
         }
-        if (!state.category.loading && !state.category.hasMore && items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+        if (!feed.loading && !feed.hasMore && items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             Text("已经到底了", Modifier.fillMaxWidth().padding(vertical = 8.dp), color = colors.labelTertiary, style = styles.bodyXS)
         }
     }
@@ -707,7 +714,7 @@ private fun TheaterRanking(ranked: List<DramaCard>, model: HongguoViewModel, com
                                         color = listOf(colors.primary, colors.orange, colors.yellow)[index],
                                         style = styles.displayXS.copy(fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic),
                                         modifier = Modifier.width(if (compact) 20.dp else 22.dp))
-                                    Cover(card.cover, card.title, Modifier.width(if (compact) 40.dp else 48.dp).height(if (compact) 54.dp else 64.dp))
+                                    Cover(card.cover, Modifier.width(if (compact) 40.dp else 48.dp).height(if (compact) 54.dp else 64.dp))
                                 }
                             },
                             endActions = {
@@ -736,7 +743,7 @@ internal fun FilterSheetContent(state: HongguoUiState, model: HongguoViewModel, 
     val colors = COUITheme.colorScheme
     val styles = COUITheme.textStyles
     Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(horizontal = 20.dp)
-        .verticalScroll(rememberScrollState()).testTag("filter_sheet"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        .couiVerticalScroll(rememberScrollState()).testTag("filter_sheet"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("筛选", color = colors.labelPrimary, style = styles.headlineS.copy(fontWeight = FontWeight.Bold))
         if (state.filtersLoading) DarkLoading("正在读取可选条件…")
         state.filtersError?.let { FailurePanel(it, model::reloadFilters, "retry_filters") }
@@ -754,10 +761,10 @@ internal fun FilterSheetContent(state: HongguoUiState, model: HongguoViewModel, 
         }
         Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // COUI 没有 OutlinedButton：重置用次要按钮，查看结果用主按钮。
-            Button(onClick = { model.resetBrowse(); onDone() }, cornerRadius = 12.dp,
+            Button(onClick = { model.resetBrowse(); onDone() },
                 colors = ButtonDefaults.buttonColors(),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("sheet_reset")) { Text("重置", style = styles.buttonM) }
-            Button(onClick = { model.applyBrowse(); onDone() }, cornerRadius = 12.dp,
+            Button(onClick = { model.applyBrowse(); onDone() },
                 colors = ButtonDefaults.buttonColorsPrimary(),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("sheet_apply")) { Text("查看结果", style = styles.buttonM) }
         }

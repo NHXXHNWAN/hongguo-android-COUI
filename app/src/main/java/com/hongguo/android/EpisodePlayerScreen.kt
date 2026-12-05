@@ -1,5 +1,6 @@
 package com.hongguo.android
 
+import com.hongguo.android.ui.coui.CouiBackButton
 import com.hongguo.account.AccountViewModel
 
 import android.content.res.Configuration
@@ -28,7 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import com.hongguo.android.ui.coui.couiVerticalScroll
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -45,13 +46,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import com.hongguo.android.ui.coui.CouiLazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.VerticalPager
@@ -121,7 +124,6 @@ import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Back
 import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
 import io.github.suqi8.coui.kmp.icon.extended.Favorites
 import io.github.suqi8.coui.kmp.icon.extended.FavoritesFill
@@ -131,6 +133,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.icon.extended.Unlock
 import io.github.suqi8.coui.kmp.theme.LocalContentColor
 import io.github.suqi8.coui.kmp.window.WindowBottomSheet
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -188,7 +191,9 @@ internal fun EpisodePlayerScreen(state: HongguoUiState, model: HongguoViewModel,
         val original = activity.requestedOrientation
         onDispose { activity.requestedOrientation = original }
     }
-    key(detail.id) { EpisodePager(state, model, detail, accountModel, active) }
+    CompositionLocalProvider(LocalPageActive provides active) {
+        key(detail.id) { EpisodePager(state, model, detail, accountModel, active) }
+    }
 }
 
 /** Full screen (hidden status and navigation bars) only in landscape; portrait keeps the system bars. */
@@ -361,7 +366,9 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
     val context = LocalContext.current
     // Landscape is full-screen viewing, whether 全屏观看 turned the screen or the user did: a tap shows or hides
     // the controls, and episodes change from the controls, the episode list or autoplay rather than by swiping.
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val compactControls = configuration.screenWidthDp < 360 || LocalDensity.current.fontScale > 1.2f
     var lockRequested by rememberSaveable(detail.id, landscape) { mutableStateOf(false) }
     val touchLocked = landscape && lockRequested
     val pip = rememberPlayerPictureInPicture(
@@ -374,7 +381,7 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
         FullScreenControlsMillis, containsIcons = true, containsText = true, containsControls = true,
     ) ?: FullScreenControlsMillis
     val chromeHidden = cleanScreen || temporaryDoubleSpeed || inPip || touchLocked
-    BackHandler(enabled = cleanScreen) { cleanScreen = false }
+    BackHandler(enabled = active && cleanScreen) { cleanScreen = false }
     val onPlayerBack: () -> Unit = {
         if (landscape && backReturnsToPortrait(activity?.requestedOrientation)) {
             activity?.requestPlayerFullScreen(false)
@@ -382,7 +389,7 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
             model.closePlayer()
         }
     }
-    BackHandler(enabled = landscape && !touchLocked, onBack = onPlayerBack)
+    BackHandler(enabled = active && landscape && !touchLocked, onBack = onPlayerBack)
     LaunchedEffect(landscape) { cleanScreen = false }
     LaunchedEffect(landscape, touchLocked, sheetOpen, inPip) {
         if (!landscape || touchLocked || sheetOpen || inPip) {
@@ -636,7 +643,7 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
                                 color = COUITheme.colorScheme.labelOnColor.copy(alpha = .85f),
                                 modifier = Modifier.testTag("media_status")
                             )
-                            if (state.preparing && !touchLocked) PlayerTextButton(onClick = model::closePlayer) { Text("返回详情", color = COUITheme.colorScheme.labelOnColor.copy(alpha = .75f)) }
+                            if (active && state.preparing && !touchLocked) PlayerTextButton(onClick = model::closePlayer) { Text("返回详情", color = COUITheme.colorScheme.labelOnColor.copy(alpha = .75f)) }
                         }
                     }
                     activeVideo != null && playback.player != null && (!playback.playWhenReady || playback.ended) -> {
@@ -680,6 +687,17 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
             }
         }
 
+        // The status icons still need contrast on bright frames when portrait playback hides its controls.
+        if (!landscape && !inPip) {
+            AnimatedVisibility(chromeHidden, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
+                Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = .6f), .65f to Color.Black.copy(alpha = .38f), 1f to Color.Transparent,
+                ))) {
+                    Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars.union(WindowInsets.displayCutout)))
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        }
         if (!touchLocked) AnimatedVisibility(!chromeHidden, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
             PlayerTopBar(episodeIndex = visibleEpisode.index, episodeCount = detail.episodes.size,
                 modifier = Modifier.onSizeChanged { topChromeHeightPx = it.height },
@@ -687,6 +705,7 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
                 // for a moment draws over the top edge instead.
                 statusBarInsets = if (landscape) WindowInsets(0, 0, 0, 0) else WindowInsets.statusBarsIgnoringVisibility,
                 onBack = onPlayerBack,
+                showBack = active,
                 onShowEpisodes = { showEpisodes = true },
                 title = detail.title.takeIf { landscape },
                 // Only the title's own words respond: they slide the drama's details in from the left.
@@ -718,8 +737,8 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
             // Full screen lines up with the top bar's edges and keeps clear of a camera cutout at either side.
             .then(if (landscape) Modifier.windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars)
                     .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                    .padding(start = 9.dp, end = 14.dp, top = 24.dp, bottom = 4.dp)
-                else Modifier.navigationBarsPadding().padding(start = 23.dp, end = 21.dp, top = 14.dp, bottom = 10.dp))) {
+                    .padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 6.dp)
+                else Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp))) {
             // Full screen shows the title in the top bar, with 收藏 beside it, and keeps nothing above the seek bar:
             // a whole-width title row there was easily hit by mistake and closed the player (issue #5).
             if (!landscape) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -738,12 +757,12 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     qualityButton()
-                    PlayerTextButton(onClick = { model.toggleFavorite(card) }, enabled = !favoriteBusy, modifier = Modifier.testTag("player_favorite_options")
-                        .semantics { contentDescription = if (anyFavorite) "取消收藏" else "收藏" }) {
-                        Icon(if (anyFavorite) COUIIcons.FavoritesFill else COUIIcons.Favorites, null,
-                            tint = if (anyFavorite) COUITheme.colorScheme.primary else COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(24.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(if (anyFavorite) "已收藏" else "收藏", style = COUITheme.textStyles.bodyXS, color = COUITheme.colorScheme.labelOnColor, maxLines = 1)
+                    IconButton(onClick = { model.toggleFavorite(card) }, enabled = !favoriteBusy,
+                        modifier = Modifier.size(48.dp).testTag("player_favorite_options")) {
+                        Icon(if (anyFavorite) COUIIcons.FavoritesFill else COUIIcons.Favorites,
+                            if (anyFavorite) "取消收藏" else "收藏",
+                            tint = if (anyFavorite) COUITheme.colorScheme.primary else COUITheme.colorScheme.labelOnColor,
+                            modifier = Modifier.size(21.dp))
                     }
                 }
             }
@@ -796,19 +815,21 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
                     }
                 } else Text("${playerTime(displayedPosition)} / $durationLabel",
                     style = COUITheme.textStyles.bodyXS,
-                    modifier = Modifier.testTag("player_time"),
-                    color = COUITheme.colorScheme.labelOnColor.copy(alpha = .9f)
+                    modifier = Modifier.weight(1f).padding(end = 4.dp).testTag("player_time"),
+                    color = COUITheme.colorScheme.labelOnColor.copy(alpha = .9f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.weight(1f))
+                if (landscape) Spacer(Modifier.weight(1f))
                 DanmakuControl(enabled = state.danmaku.enabled, onToggle = { model.setDanmakuEnabled(!state.danmaku.enabled) },
                     onSettings = { showDanmaku = true })
                 if (landscape) qualityButton()
                 PlayerTextButton(onClick = { showSpeed = !showSpeed; if (showSpeed) showQuality = false }, modifier = Modifier.testTag("player_speed")
                     .onGloballyPositioned { speedAnchor = it.boundsInRoot() }
                     .semantics { contentDescription = "播放速度，当前${playbackSpeedLabel(state.playbackSpeed)}" }) {
-                    Text("倍速 ${playbackSpeedLabel(state.playbackSpeed)}",
+                    val speed = playbackSpeedLabel(state.playbackSpeed)
+                    Text(if (compactControls) speed else "倍速 $speed",
                         style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.Medium),
-                        color = COUITheme.colorScheme.labelOnColor
+                        color = COUITheme.colorScheme.labelOnColor, maxLines = 1,
                     )
                 }
                 if (landscape) IconButton(onClick = { activity?.requestPlayerFullScreen(false) },
@@ -819,13 +840,12 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
         }
         }
 
-        if (showSpeed && !chromeHidden) speedAnchor?.let { anchor ->
+        if (active && showSpeed && !chromeHidden) speedAnchor?.let { anchor ->
             PlaybackOptionPicker(state.playbackSpeed, PlaybackSpeeds.asReversed(), anchor, playerOrigin,
                 tag = "player_speed", optionName = "倍速", label = ::playbackSpeedLabel,
-                onSelect = { model.setPlaybackSpeed(it); showSpeed = false }, onDismiss = { showSpeed = false },
-                itemMinHeight = 40.dp)
+                onSelect = { model.setPlaybackSpeed(it); showSpeed = false }, onDismiss = { showSpeed = false })
         }
-        if (showQuality && !chromeHidden) qualityAnchor?.let { anchor ->
+        if (active && showQuality && !chromeHidden) qualityAnchor?.let { anchor ->
             PlaybackOptionPicker(state.playbackQuality, PlaybackQualities, anchor, playerOrigin,
                 tag = "player_quality", optionName = "清晰度", label = ::playbackQualityLabel,
                 onSelect = { quality ->
@@ -846,7 +866,7 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
                         model.setPlaybackQuality(quality, positionMs, playWhenReady)
                     }
                     showQuality = false
-                }, onDismiss = { showQuality = false }, itemMinHeight = 48.dp)
+                }, onDismiss = { showQuality = false })
         }
 
         PlayerSidePanel(visible = landscape && showEpisodes, onDismiss = { showEpisodes = false }, tag = "player_episode_panel") {
@@ -881,7 +901,7 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
     // 按技能的 Overlay/Window 规则用 WindowBottomSheet（自带窗口，与原来 ModalBottomSheet
     // 的窗口行为一致，包括会透出系统栏）。播放器也没有录进背景层的祖先，模糊接线退回
     // 不透明底色 PlayerPanelColor；Window 变体本来就不能用页面背景层模糊。
-    WindowBottomSheet(show = showEpisodes && !landscape, onDismissRequest = { showEpisodes = false },
+    WindowBottomSheet(show = active && showEpisodes && !landscape, onDismissRequest = { showEpisodes = false },
         backgroundColor = PlayerPanelColor, showDragHandle = true) {
         CompositionLocalProvider(LocalContentColor provides COUITheme.colorScheme.labelOnColor) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding()) {
@@ -895,7 +915,7 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
     }
 
     // 原来 scrimColor = Transparent：弹幕设置时画面不压暗。WindowBottomSheet 用 enableWindowDim = false 对应。
-    WindowBottomSheet(show = showDanmaku && !landscape, onDismissRequest = { showDanmaku = false },
+    WindowBottomSheet(show = active && showDanmaku && !landscape, onDismissRequest = { showDanmaku = false },
         backgroundColor = PlayerPanelColor, enableWindowDim = false, showDragHandle = true) {
         CompositionLocalProvider(LocalContentColor provides COUITheme.colorScheme.labelOnColor) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding()) {
@@ -910,7 +930,7 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
 @Composable
 private fun DramaInfo(detail: DramaDetail, selected: Int, modifier: Modifier = Modifier, onEpisodes: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Cover(detail.cover, detail.title, Modifier.width(84.dp).height(116.dp))
+        Cover(detail.cover, Modifier.width(84.dp).height(116.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(detail.title,
                 style = COUITheme.textStyles.headlineM.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold, lineHeight = 26.sp),
@@ -925,7 +945,7 @@ private fun DramaInfo(detail: DramaDetail, selected: Int, modifier: Modifier = M
         }
     }
     Spacer(Modifier.height(18.dp))
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().couiVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("故事简介", style = COUITheme.textStyles.headlineXS.copy(fontWeight = FontWeight.SemiBold))
         Text(detail.summary.ifBlank { "暂无简介" },
             style = COUITheme.textStyles.bodyM.copy(lineHeight = 23.sp),
@@ -976,13 +996,13 @@ private fun EpisodeChooser(detail: DramaDetail, selected: Int, modifier: Modifie
             color = COUITheme.colorScheme.labelOnColor.copy(alpha = .65f)
         )
         val grid = rememberLazyGridState(initialFirstVisibleItemIndex = (selected / 5) * 5)
-        LazyVerticalGrid(columns = GridCells.Fixed(5), state = grid,
+        CouiLazyVerticalGrid(columns = GridCells.Fixed(5), state = grid,
             modifier = (if (maxGridHeight != null) Modifier.heightIn(max = maxGridHeight) else Modifier.weight(1f, fill = false))
                 .fillMaxWidth().testTag("player_episode_list"),
             horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             itemsIndexed(detail.episodes, key = { _, episode -> episode.id }) { index, episode ->
                 Surface(onClick = { onChoose(index) },
-                    color = if (index == selected) COUITheme.colorScheme.primary else COUITheme.colorScheme.labelOnColor.copy(alpha = .08f), shape = PlayerControlShape,
+                    color = if (index == selected) COUITheme.colorScheme.primary else COUITheme.colorScheme.labelOnColor.copy(alpha = .08f), shape = CircleShape,
                     modifier = Modifier.height(44.dp).testTag("player_episode_$index")) {
                     Box(contentAlignment = Alignment.Center) { Text("${episode.index}",
                         style = COUITheme.textStyles.bodyM,
@@ -1017,35 +1037,37 @@ internal fun PlayerTopBar(
     onTitle: (() -> Unit)? = null,
     /** Shows live system clock and battery in landscape full screen while the system status bar is hidden. */
     showSystemStatus: Boolean = false,
+    showBack: Boolean = true,
 ) {
     val safeInsets = statusBarInsets.union(cutoutInsets).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     Column(modifier.fillMaxWidth().testTag("player_top_bar")
         .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .68f),
             .55f to Color.Black.copy(alpha = .46f), 1f to Color.Transparent))
-        .windowInsetsPadding(safeInsets).padding(start = 8.dp, end = 12.dp, top = 4.dp, bottom = 16.dp)) {
+        .windowInsetsPadding(safeInsets).padding(start = 8.dp, end = 12.dp, top = 2.dp, bottom = 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("player_back")
-                .semantics { contentDescription = if (title != null) "退出全屏" else "返回详情" }) {
-                Icon(COUIIcons.Back, null, tint = COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(22.dp))
-            }
-            val labelSize = if (LocalConfiguration.current.screenWidthDp < 360) 14.sp else 16.sp
-            Row(Modifier.weight(1f).testTag("player_episode_label"), verticalAlignment = Alignment.CenterVertically) {
+            CouiBackButton(
+                onClick = onBack,
+                modifier = Modifier.testTag("player_back"),
+                tint = COUITheme.colorScheme.labelOnColor,
+                description = if (title != null) "退出全屏" else "返回详情",
+                visible = showBack,
+            )
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp).testTag("player_episode_label")) {
                 if (title != null) {
-                    // The episode count keeps its width; a long title gives way with an ellipsis.
-                    Row(Modifier.weight(1f, fill = false).heightIn(min = 44.dp).testTag("player_top_title")
+                    Row(Modifier.heightIn(min = 30.dp).testTag("player_top_title")
                         .then(if (onTitle != null) Modifier.clickable(onClickLabel = "打开短剧详情", onClick = onTitle) else Modifier),
                         verticalAlignment = Alignment.CenterVertically) {
-                        // labelSize is screen-width dependent (14sp / 16sp), so it stays an explicit
-                        // param over the COUI base style; explicit params override the style in COUI Text.
-                        Text(title, style = COUITheme.textStyles.bodyXL, modifier = Modifier.weight(1f, fill = false), color = COUITheme.colorScheme.labelOnColor, fontSize = labelSize,
-                            fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (onTitle != null) Icon(COUIIcons.ChevronForward, null, tint = COUITheme.colorScheme.labelOnColor.copy(alpha = .8f),
-                            modifier = Modifier.size(20.dp))
+                        Text(title, style = COUITheme.textStyles.bodyL, modifier = Modifier.weight(1f, fill = false),
+                            color = COUITheme.colorScheme.labelOnColor, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (onTitle != null) Icon(COUIIcons.ChevronForward, null,
+                            tint = COUITheme.colorScheme.labelOnColor.copy(alpha = .8f), modifier = Modifier.size(14.dp))
                     }
-                    Spacer(Modifier.width(10.dp))
                 }
-                Text("第 $episodeIndex 集 / 共 $episodeCount 集", style = COUITheme.textStyles.bodyXL, color = COUITheme.colorScheme.labelOnColor, fontSize = labelSize,
-                    fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                Text("第 $episodeIndex 集 / 共 $episodeCount 集",
+                    style = if (title != null) COUITheme.textStyles.bodyXS else COUITheme.textStyles.bodyM,
+                    color = COUITheme.colorScheme.labelOnColor.copy(alpha = if (title != null) .76f else 1f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (showSystemStatus) {
                 Spacer(Modifier.width(8.dp))
@@ -1075,7 +1097,7 @@ internal fun PlayerTopBar(
 
 @Composable
 private fun SeekDragBadge(targetMs: Long, durationMs: Long, deltaMs: Long, modifier: Modifier = Modifier) {
-    Column(modifier.clip(PlayerControlShape).background(PlayerPanelColor.copy(alpha = .9f))
+    Column(modifier.clip(PlayerPopoverShape).background(PlayerPanelColor.copy(alpha = .9f))
         .padding(horizontal = 20.dp, vertical = 12.dp).testTag("player_drag_seek"),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("${playerTime(targetMs)} / ${playerTime(durationMs)}",
@@ -1142,7 +1164,7 @@ private fun PlayerLockButton(locked: Boolean, modifier: Modifier, onClick: () ->
             .testTag(if (locked) "player_touch_unlock" else "player_touch_lock"),
         color = PlayerPanelColor.copy(alpha = .86f),
         contentColor = COUITheme.colorScheme.labelOnColor,
-        shape = RoundedCornerShape(14.dp),
+        shape = SquircleShape(14.dp),
     ) {
         Column(Modifier.size(width = 48.dp, height = 54.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {

@@ -5,25 +5,29 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import com.hongguo.android.ui.coui.couiVerticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -42,38 +46,38 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 @Composable
 internal fun DanmakuControl(enabled: Boolean, onToggle: () -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp))
-            .background(if (enabled) COUITheme.colorScheme.primary.copy(alpha = .22f) else COUITheme.colorScheme.labelOnColor.copy(alpha = .10f))
+        Box(Modifier.size(48.dp).clip(CircleShape)
             .clickable(onClickLabel = if (enabled) "关闭弹幕" else "开启弹幕", onClick = onToggle)
             .testTag("player_danmaku")
             .semantics { contentDescription = if (enabled) "关闭弹幕" else "开启弹幕" },
             contentAlignment = Alignment.Center) {
-            DanmakuGlyph(enabled = enabled, tint = if (enabled) COUITheme.colorScheme.primary else COUITheme.colorScheme.labelOnColor.copy(alpha = .6f),
-                modifier = Modifier.size(22.dp))
+            Box(Modifier.size(32.dp).clip(CircleShape)
+                .background(if (enabled) COUITheme.colorScheme.primary.copy(alpha = .22f)
+                    else COUITheme.colorScheme.labelOnColor.copy(alpha = .10f)), contentAlignment = Alignment.Center) {
+                DanmakuGlyph(enabled = enabled,
+                    tint = if (enabled) COUITheme.colorScheme.primary else COUITheme.colorScheme.labelOnColor.copy(alpha = .6f),
+                    modifier = Modifier.size(19.dp))
+            }
         }
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp))
+        Box(Modifier.size(48.dp).clip(CircleShape)
             .clickable(onClickLabel = "弹幕设置", onClick = onSettings)
             .testTag("player_danmaku_settings")
             .semantics { contentDescription = "弹幕设置" },
             contentAlignment = Alignment.Center) {
             DanmakuGlyph(enabled = true, tint = COUITheme.colorScheme.labelOnColor.copy(alpha = .82f), settings = true,
-                modifier = Modifier.size(22.dp))
+                modifier = Modifier.size(19.dp))
         }
     }
 }
 
-/**
- * 参数面板。开关独占最上一行，往下四行都是「左边名称、右边一整条分段按钮」，行与行之间只留
- * 一条窄缝，整个面板内容在一屏里放得下，不用滚动也不用滑杆。屏占比决定弹幕层的高度，行数由
- * 字号和这块高度自动换算，所以这里不再单独给行数选项。
- */
+/** 弹幕设置在空间不足时换行，并在小屏幕上垂直滚动。 */
 @Composable
 internal fun DanmakuSettingsPanel(
     settings: DanmakuSettings,
     onChange: (DanmakuSettings) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("player_danmaku_panel"),
+    Column(modifier.fillMaxWidth().couiVerticalScroll(rememberScrollState()).testTag("player_danmaku_panel"),
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
@@ -109,51 +113,79 @@ internal fun DanmakuSettingsPanel(
         DanmakuChoiceRow("移动速度", DanmakuPrefs.SPEED_LABELS, settings.speed, settings.enabled) {
             onChange(settings.copy(speed = it))
         }
-        Text("恢复默认设置",
-            style = COUITheme.textStyles.bodyXS,
-            color = COUITheme.colorScheme.labelOnColor.copy(alpha = .7f),
-            modifier = Modifier.align(Alignment.End).clip(RoundedCornerShape(8.dp))
+        Box(
+            Modifier.align(Alignment.End).heightIn(min = 48.dp).clip(CircleShape)
                 .clickable(onClickLabel = "恢复弹幕默认设置") {
-                    // 只重置显示参数，开关状态保持用户当前的选择。
                     onChange(DanmakuSettings(enabled = settings.enabled))
                 }
-                .padding(horizontal = 8.dp, vertical = 5.dp).testTag("player_danmaku_reset")
-        )
+                .testTag("player_danmaku_reset").padding(horizontal = 12.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("恢复默认设置", style = COUITheme.textStyles.bodyXS,
+                color = COUITheme.colorScheme.labelOnColor.copy(alpha = .7f))
+        }
     }
 }
 
-/** 参数名的固定占位，四条候选条左右两端因此完全对齐。 */
-private val LabelWidth = 74.dp
-
-/** 名称在左、候选在右的一行；候选挤在同一个圆角矩形里，靠一条细分隔线分开，中间不留空隙。 */
 @Composable
 private fun DanmakuChoiceRow(label: String, labels: List<String>, selected: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
-        // 名称占固定宽度，四条候选才会左右两端对齐，不会因为「屏幕占比」少一个字就变长。
-        Text(label,
-            style = COUITheme.textStyles.bodyS,
-            color = COUITheme.colorScheme.labelOnColor.copy(alpha = if (enabled) .9f else .45f),
-            modifier = Modifier.width(LabelWidth),
-            maxLines = 1
-        )
-        Row(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp))
-            .background(COUITheme.colorScheme.labelOnColor.copy(alpha = .12f)).selectableGroup()) {
-            labels.forEachIndexed { index, text ->
-                if (index > 0) {
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(COUITheme.colorScheme.labelOnColor.copy(alpha = .16f)))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val labelWidth = 74.dp * fontScale
+        val choiceWidth = 48.dp * fontScale + 1.dp
+        val inline = maxWidth - labelWidth >= choiceWidth * labels.size
+        val title: @Composable (Modifier) -> Unit = { modifier ->
+            Text(label, style = COUITheme.textStyles.bodyS,
+                color = COUITheme.colorScheme.labelOnColor.copy(alpha = if (enabled) .9f else .45f),
+                modifier = modifier)
+        }
+        if (inline) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                title(Modifier.width(labelWidth))
+                Column(Modifier.weight(1f).selectableGroup()) {
+                    DanmakuChoiceStrip(label, labels, labels.indices.toList(), selected, enabled, onSelect)
                 }
-                val active = index == selected
-                Box(Modifier.weight(1f).fillMaxHeight().testTag("player_danmaku_choice_${label}_$index")
-                    .background(if (active) COUITheme.colorScheme.primary.copy(alpha = .92f) else Color.Transparent)
-                    .selectable(selected = active, enabled = enabled, role = Role.RadioButton) { onSelect(index) },
-                    contentAlignment = Alignment.Center) {
-                    Text(text, style = COUITheme.textStyles.bodyXS, color = when {
-                        active -> COUITheme.colorScheme.labelOnColor
-                        enabled -> COUITheme.colorScheme.labelOnColor.copy(alpha = .72f)
-                        else -> COUITheme.colorScheme.labelOnColor.copy(alpha = .32f)
-                    }, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1, softWrap = false)
+            }
+        } else {
+            val columns = (maxWidth / choiceWidth).toInt().coerceIn(1, labels.size)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                title(Modifier)
+                Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (indices in labels.indices.chunked(columns)) {
+                        DanmakuChoiceStrip(label, labels, indices, selected, enabled, onSelect)
+                    }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DanmakuChoiceStrip(
+    label: String,
+    labels: List<String>,
+    indices: List<Int>,
+    selected: Int,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).height(IntrinsicSize.Min).clip(CircleShape)
+        .background(COUITheme.colorScheme.labelOnColor.copy(alpha = .12f))) {
+        for ((column, index) in indices.withIndex()) {
+            if (column > 0) {
+                Box(Modifier.width(1.dp).fillMaxHeight()
+                    .background(COUITheme.colorScheme.labelOnColor.copy(alpha = .16f)))
+            }
+            val active = index == selected
+            Box(Modifier.weight(1f).fillMaxHeight().testTag("player_danmaku_choice_${label}_$index")
+                .background(if (active) COUITheme.colorScheme.primary.copy(alpha = .92f) else Color.Transparent)
+                .selectable(selected = active, enabled = enabled, role = Role.RadioButton) { onSelect(index) }
+                .padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                Text(labels[index], style = COUITheme.textStyles.bodyXS, color = when {
+                    active -> COUITheme.colorScheme.onPrimary
+                    enabled -> COUITheme.colorScheme.labelOnColor.copy(alpha = .72f)
+                    else -> COUITheme.colorScheme.labelOnColor.copy(alpha = .32f)
+                }, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
     }

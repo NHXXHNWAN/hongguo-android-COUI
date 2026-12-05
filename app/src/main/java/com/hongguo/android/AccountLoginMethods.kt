@@ -2,17 +2,23 @@ package com.hongguo.android
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -53,7 +59,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
@@ -76,9 +84,21 @@ private enum class LoginMethod(val label: String, val tag: String, val icon: Ima
 private val MainlandMobile = Regex("1[3-9][0-9]{9}")
 
 /** Digits of a typed or autofilled number; a pasted +86 prefix is dropped rather than truncating the number. */
-internal fun mainlandPhoneDigits(raw: String): String {
-    val digits = raw.filter(Char::isDigit)
-    return (if (digits.length > 11 && digits.startsWith("86")) digits.drop(2) else digits).take(11)
+internal fun mainlandPhoneDigits(raw: String): String = mainlandPhoneInput(TextFieldValue(raw)).text
+
+internal fun mainlandPhoneInput(value: TextFieldValue): TextFieldValue =
+    digitInput(value, maxLength = 11, countryCode = "86")
+
+private fun digitInput(value: TextFieldValue, maxLength: Int, countryCode: String = ""): TextFieldValue {
+    val digits = value.text.filter(Char::isDigit)
+    val prefixLength = if (digits.length > maxLength && digits.startsWith(countryCode)) countryCode.length else 0
+    val normalized = digits.drop(prefixLength).take(maxLength)
+    if (normalized == value.text) return value
+
+    fun remap(offset: Int): Int =
+        (value.text.take(offset).count(Char::isDigit) - prefixLength).coerceIn(0, normalized.length)
+
+    return TextFieldValue(normalized, selection = TextRange(remap(value.selection.start), remap(value.selection.end)))
 }
 
 /** Shows `13800138000` as `138 0013 8000`; the field's value stays digits only. */
@@ -99,63 +119,29 @@ internal object MainlandPhoneTransformation : VisualTransformation {
 }
 
 @Composable
-internal fun AccountLoginMethods(state: AccountState, model: AccountViewModel) {
+internal fun AccountLoginMethods(
+    state: AccountState,
+    model: AccountViewModel,
+    phoneDraft: TextFieldValue,
+    onPhoneChange: (TextFieldValue) -> Unit,
+) {
     var method by rememberSaveable { mutableStateOf(LoginMethod.PHONE) }
-    val cardShape = RoundedCornerShape(24.dp)
-    val trackShape = RoundedCornerShape(14.dp)
-    val tabs = rememberTabIndicator()
-
-    // 登录卡片用 COUI Card（原来是 Surface + 自绘描边），与账号设置页的
-    // 卡片一致；描边仍用 Modifier.border(1.dp, divider, shape)。
     Card(
-        cornerRadius = 24.dp,
-        insideMargin = PaddingValues(18.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, COUITheme.colorScheme.divider, cardShape),
+        insideMargin = PaddingValues(16.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(trackShape)
-                    .background(COUITheme.colorScheme.backgroundWithCard)
-                    .border(1.dp, COUITheme.colorScheme.divider, trackShape)
-                    .padding(4.dp)
-                    .slidingPill(tabs, method, COUITheme.colorScheme.cardBackground, corner = 11.dp),
-            ) {
-                LoginMethod.entries.forEach { entry ->
-                    val selected = method == entry
-                    val labelColor by animatedTabColor(selected, COUITheme.colorScheme.labelPrimary, COUITheme.colorScheme.labelSecondary)
-                    val iconColor by animatedTabColor(selected, COUITheme.colorScheme.primaryText, COUITheme.colorScheme.labelSecondary)
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .tabAnchor(tabs, entry)
-                            .heightIn(min = 42.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .quietSelectable(selected) {
-                                if (!selected) { model.cancelLogin(); method = entry }
-                            }
-                            .testTag(entry.tag),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(entry.icon, null, modifier = Modifier.size(16.dp), tint = iconColor)
-                        Text(
-                            text = entry.label,
-                            color = labelColor,
-                            style = COUITheme.textStyles.bodyM,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        )
-                    }
+            LoginMethodPicker(method) { next ->
+                if (method != next) {
+                    model.cancelLogin()
+                    method = next
                 }
             }
             when (method) {
-                LoginMethod.PHONE -> PhoneLoginForm(state, model)
+                LoginMethod.PHONE -> PhoneLoginForm(state, model, phoneDraft, onPhoneChange)
                 LoginMethod.QR -> QrLoginForm(state, model)
             }
         }
@@ -163,10 +149,78 @@ internal fun AccountLoginMethods(state: AccountState, model: AccountViewModel) {
 }
 
 @Composable
-private fun ColumnScope.PhoneLoginForm(state: AccountState, model: AccountViewModel) {
-    // Phone number and one-time code deliberately stay in memory, outside saved instance state.
-    var phone by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
+private fun LoginMethodPicker(method: LoginMethod, onSelect: (LoginMethod) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val track = Modifier
+            .fillMaxWidth()
+            .padding(4.dp)
+            .selectableGroup()
+        if (maxWidth >= 232.dp * LocalDensity.current.fontScale) {
+            val tabs = rememberTabIndicator()
+            Row(
+                Modifier.clip(CircleShape).background(COUITheme.colorScheme.backgroundWithCard)
+                    .then(track).slidingPill(tabs, method, COUITheme.colorScheme.cardBackground),
+            ) {
+                LoginMethod.entries.forEach { entry ->
+                    LoginMethodTab(entry, method == entry, Modifier.weight(1f).tabAnchor(tabs, entry)) { onSelect(entry) }
+                }
+            }
+        } else {
+            Column(
+                Modifier.background(COUITheme.colorScheme.backgroundWithCard, RoundedCornerShape(16.dp)).then(track),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                LoginMethod.entries.forEach { entry ->
+                    val selected = method == entry
+                    LoginMethodTab(
+                        entry = entry,
+                        selected = selected,
+                        modifier = Modifier.fillMaxWidth().background(
+                            if (selected) COUITheme.colorScheme.cardBackground else Color.Transparent,
+                            CircleShape,
+                        ),
+                    ) { onSelect(entry) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoginMethodTab(entry: LoginMethod, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val labelColor by animatedTabColor(selected, COUITheme.colorScheme.labelPrimary, COUITheme.colorScheme.labelSecondary)
+    val iconColor by animatedTabColor(selected, COUITheme.colorScheme.primaryText, COUITheme.colorScheme.labelSecondary)
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .quietSelectable(selected, onClick = onClick)
+            .testTag(entry.tag)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(entry.icon, null, modifier = Modifier.size(16.dp), tint = iconColor)
+        Text(
+            text = entry.label,
+            color = labelColor,
+            style = COUITheme.textStyles.bodyM,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColumnScope.PhoneLoginForm(
+    state: AccountState,
+    model: AccountViewModel,
+    phoneDraft: TextFieldValue,
+    onPhoneChange: (TextFieldValue) -> Unit,
+) {
+    val phone = phoneDraft.text
+    // The one-time code is scoped to this form and stays outside saved instance state.
+    var code by remember { mutableStateOf(TextFieldValue()) }
     // Keeps the code step on screen while a resend or verification is in flight.
     var resending by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
@@ -175,7 +229,11 @@ private fun ColumnScope.PhoneLoginForm(state: AccountState, model: AccountViewMo
     val codeStep = state.phoneStep == PhoneStep.CODE_SENT || (state.busy && (resending || submitted))
     val canSend = !state.busy && valid && state.phoneRemainingSeconds <= 0
     val verify = {
-        if (!state.busy && code.length >= 4) { submitted = true; model.verifySms(code); code = "" }
+        if (!state.busy && code.text.length >= 4) {
+            submitted = true
+            model.verifySms(code.text)
+            code = TextFieldValue()
+        }
     }
     // COUI TextField 没有原字段的容器色参数：Rectangle 模式自带
     // 描边容器，只定制描边色（聚焦用品牌色、平时用分隔线色）。
@@ -186,8 +244,8 @@ private fun ColumnScope.PhoneLoginForm(state: AccountState, model: AccountViewMo
 
     if (!codeStep) {
         TextField(
-            value = TextFieldValue(phone, TextRange(phone.length)),
-            onValueChange = { phone = mainlandPhoneDigits(it.text) },
+            value = phoneDraft,
+            onValueChange = { onPhoneChange(mainlandPhoneInput(it)) },
             label = "手机号",
             backgroundMode = TextFieldMode.Rectangle,
             cornerRadius = 14.dp,
@@ -201,7 +259,7 @@ private fun ColumnScope.PhoneLoginForm(state: AccountState, model: AccountViewMo
             leadingIcon = { Text("+86  ", color = COUITheme.colorScheme.labelSecondary, fontWeight = FontWeight.SemiBold) },
             singleLine = true,
             trailingIcon = if (phone.isEmpty() || state.busy) null else ({
-                IconButton(onClick = { phone = "" }, modifier = Modifier.testTag("account_phone_clear")) {
+                IconButton(onClick = { onPhoneChange(TextFieldValue()) }, modifier = Modifier.testTag("account_phone_clear")) {
                     Icon(COUIIcons.Close, "清空手机号", Modifier.size(18.dp), tint = COUITheme.colorScheme.labelSecondary)
                 }
             }),
@@ -213,16 +271,15 @@ private fun ColumnScope.PhoneLoginForm(state: AccountState, model: AccountViewMo
         )
         if (phone.length == 11 && !valid) {
             Text(
-            "请输入有效的中国大陆手机号",
-            color = COUITheme.colorScheme.error,
-            style = COUITheme.textStyles.bodyXS,
-            modifier = Modifier.fillMaxWidth(),
-        )
+                "请输入有效的中国大陆手机号",
+                color = COUITheme.colorScheme.error,
+                style = COUITheme.textStyles.bodyXS,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         Button(
             onClick = { model.sendSms(phone) },
             enabled = canSend,
-            cornerRadius = 14.dp,
             minHeight = 50.dp,
             colors = ButtonDefaults.buttonColorsPrimary(
                 color = COUITheme.colorScheme.primary,
@@ -247,19 +304,23 @@ private fun ColumnScope.PhoneLoginForm(state: AccountState, model: AccountViewMo
     } else {
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             val masked = state.phoneMasked.ifEmpty { phone.take(3) + "****" + phone.takeLast(4) }
-            Text("验证码已发送至 $masked", Modifier.weight(1f), color = COUITheme.colorScheme.labelSecondary, style = COUITheme.textStyles.bodyS)
+            Text("验证码已发送至 $masked", color = COUITheme.colorScheme.labelSecondary, style = COUITheme.textStyles.bodyS)
             TextButton(
                 text = "更换手机号",
-                onClick = { model.cancelLogin(); code = "" },
+                onClick = { model.cancelLogin(); code = TextFieldValue() },
                 colors = ButtonDefaults.textButtonColorsTransparent(textColor = COUITheme.colorScheme.primaryText),
-                modifier = Modifier.testTag("account_sms_cancel"),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("account_sms_cancel"),
             )
         }
         TextField(
-            value = TextFieldValue(code, TextRange(code.length)),
-            onValueChange = { value -> code = value.text.filter(Char::isDigit).take(8) },
+            value = code,
+            onValueChange = { code = digitInput(it, maxLength = 8) },
             label = "短信验证码",
             backgroundMode = TextFieldMode.Rectangle,
             cornerRadius = 14.dp,
@@ -280,8 +341,7 @@ private fun ColumnScope.PhoneLoginForm(state: AccountState, model: AccountViewMo
         )
         Button(
             onClick = { verify() },
-            enabled = !state.busy && code.length >= 4,
-            cornerRadius = 14.dp,
+            enabled = !state.busy && code.text.length >= 4,
             minHeight = 50.dp,
             colors = ButtonDefaults.buttonColorsPrimary(
                 color = COUITheme.colorScheme.primary,
@@ -301,7 +361,7 @@ private fun ColumnScope.PhoneLoginForm(state: AccountState, model: AccountViewMo
                 state.phoneRemainingSeconds > 0 -> "${state.phoneRemainingSeconds} 秒后可重新获取"
                 else -> "没收到？重新获取"
             },
-            onClick = { resending = true; code = ""; model.sendSms(phone) },
+            onClick = { resending = true; code = TextFieldValue(); model.sendSms(phone) },
             enabled = !state.busy && state.phoneRemainingSeconds <= 0,
             colors = ButtonDefaults.textButtonColorsTransparent(textColor = COUITheme.colorScheme.primaryText),
             textStyle = COUITheme.textStyles.bodyS,
@@ -310,11 +370,12 @@ private fun ColumnScope.PhoneLoginForm(state: AccountState, model: AccountViewMo
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QrLoginForm(state: AccountState, model: AccountViewModel) {
     LaunchedEffect(Unit) { if (state.qrBytes == null && !state.busy) model.startQrLogin() }
     val bitmap = remember(state.qrBytes) { decodeAccountQr(state.qrBytes) }
-    val qrShape = RoundedCornerShape(18.dp)
+    val qrShape = RoundedCornerShape(20.dp)
 
     Box(Modifier.fillMaxWidth().padding(top = 2.dp), Alignment.Center) {
         // 二维码底色必须是纯白（扫码对比度要求）：labelOnColor 在浅色/深色
@@ -322,9 +383,7 @@ private fun QrLoginForm(state: AccountState, model: AccountViewModel) {
         Surface(
             shape = qrShape,
             color = COUITheme.colorScheme.labelOnColor,
-            modifier = Modifier
-                .size(224.dp)
-                .border(1.dp, COUITheme.colorScheme.divider, qrShape),
+            modifier = Modifier.widthIn(max = 224.dp).fillMaxWidth().aspectRatio(1f),
         ) {
             Box(Modifier.fillMaxWidth().padding(12.dp), Alignment.Center) {
                 if (bitmap != null) {
@@ -332,7 +391,7 @@ private fun QrLoginForm(state: AccountState, model: AccountViewModel) {
                         bitmap = bitmap,
                         contentDescription = "红果账号登录二维码",
                         modifier = Modifier
-                            .size(200.dp)
+                            .fillMaxWidth()
                             .alpha(if (state.qrRemainingSeconds > 0) 1f else .3f)
                             .testTag("account_qr_image"),
                     )
@@ -358,17 +417,17 @@ private fun QrLoginForm(state: AccountState, model: AccountViewModel) {
         lineHeight = 20.sp,
         textAlign = TextAlign.Center,
     )
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         // COUI 没有 OutlinedButton：用透明底色的 COUI Button 做描边感缺失的
         // 胶囊按钮（与旁边纯文字的“取消登录”仍能区分）。
         Button(
             onClick = model::startQrLogin,
             enabled = !state.busy || state.qrBytes != null,
-            cornerRadius = 24.dp,
             colors = ButtonDefaults.buttonColorsTransparent(contentColor = COUITheme.colorScheme.labelPrimary),
             modifier = Modifier.testTag("account_qr_refresh"),
         ) {

@@ -8,8 +8,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -23,7 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** Exercises the real UpdateDialogs Compose sheet for silent background download and completion handoff. */
+/** Exercises the phone update page and the install lifecycle while the page is closed. */
 @RunWith(AndroidJUnit4::class)
 class BackgroundUpdateUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -36,7 +38,7 @@ class BackgroundUpdateUiTest {
         tempFiles.forEach { it.delete() }
     }
 
-    @Test fun backgroundButtonDismissesSheetAndCompletionTriggersPermissionOrInstallFlow() {
+    @Test fun backgroundDownloadClosesPageAndCompletionReopensInstallPermission() {
         val downloadGate = CompletableDeferred<File>()
         val update = AppUpdate(
             versionCode = 999L,
@@ -75,28 +77,39 @@ class BackgroundUpdateUiTest {
         compose.setContent {
             HongguoTheme(applyToWindow = false) {
                 val state by model.state.collectAsState()
-                UpdateDialogs(state = state, model = model, activity = compose.activity)
+                AppOverlayHost {
+                    UpdateInstallLifecycle(state, model, compose.activity)
+                    if (state.visible) UpdatePage(state, model, compose.activity)
+                }
             }
         }
 
-        // Wait for startup check to open sheet with both primary & background buttons visible.
+        // An available update found at startup still opens the update UI.
         compose.waitUntil(5_000) { model.state.value.visible && model.state.value.update != null }
-        compose.onNodeWithTag("update_dialog").assertIsDisplayed()
+        compose.onNodeWithTag("update_page").assertIsDisplayed()
+        compose.onNodeWithTag("update_version").assertIsDisplayed()
+        compose.onNodeWithTag("update_notes").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("update_download").assertIsDisplayed()
+        compose.onNodeWithTag("update_more").performClick()
         compose.onNodeWithTag("update_download_background").assertIsDisplayed()
 
-        // Tap silent background download: sheet closes immediately while download keeps running.
+        // Silent download leaves the page immediately while the transfer keeps running.
         compose.onNodeWithTag("update_download_background").performClick()
         compose.waitUntil(5_000) { !model.state.value.visible && model.state.value.downloading }
         assertTrue(model.state.value.backgroundDownloading)
-        compose.onNodeWithTag("update_dialog").assertDoesNotExist()
+        compose.onNodeWithTag("update_page").assertDoesNotExist()
 
-        // Reopen sheet while downloading: progress + background button are shown, and close minimizes again.
+        // Reopening shows the existing transfer. System Back sends it to the background again.
+        compose.waitUntil(5_000) { model.state.value.downloadProgress == 0.5f }
         compose.runOnIdle { model.checkForUpdates() }
-        compose.onNodeWithTag("update_dialog").assertIsDisplayed()
+        compose.onNodeWithTag("update_page").assertIsDisplayed()
         compose.onNodeWithTag("update_background").assertIsDisplayed()
-        compose.onNodeWithTag("update_background").performClick()
+        compose.onNodeWithTag("update_progress").assertIsDisplayed()
+        compose.onNodeWithText("下载中 50% · 512 KB / 1.0 MB").assertIsDisplayed()
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         compose.waitUntil(5_000) { !model.state.value.visible && model.state.value.downloading }
+
+        compose.onNodeWithTag("update_page").assertDoesNotExist()
 
         // Complete download while hidden (permission denied in fixture): auto-handoff reopens permission prompt.
         val fakeApk = File.createTempFile("hg-ui-test-", ".apk", app.cacheDir).also {
@@ -111,6 +124,7 @@ class BackgroundUpdateUiTest {
                 model.state.value.installPermissionRequired
         }
         assertFalse(model.state.value.backgroundDownloading)
+        compose.onNodeWithTag("update_page").assertIsDisplayed()
         compose.onNodeWithTag("update_permission").assertIsDisplayed()
     }
 }

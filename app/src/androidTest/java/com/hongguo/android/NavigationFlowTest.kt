@@ -1,5 +1,6 @@
 package com.hongguo.android
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -20,7 +21,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class NavigationFlowTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0) val startup = startupLoginCompletedRule()
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun fullScreenSearchAndAccountReturnToTheirOriginalTabs() {
         lateinit var model: HongguoViewModel
@@ -70,6 +72,24 @@ class NavigationFlowTest {
         compose.onNodeWithTag("nav_mine").performClick()
         compose.onNodeWithTag("nav_favorites").performClick()
         compose.onNodeWithTag("favorites_list").assertExists()
+    }
+
+    @Test fun onlyActiveAccountPageShowsBackDuringTransition() {
+        val model = ViewModelProvider(compose.activity)[HongguoViewModel::class.java]
+        compose.runOnIdle { model.selectTab(AppTab.ACCOUNT) }
+        compose.onNodeWithTag("account_back").assertExists()
+
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { model.selectTab(AppTab.ACCOUNT_SETTINGS) }
+            compose.mainClock.advanceTimeBy(96)
+            compose.onNodeWithTag("account_screen").assertExists()
+            compose.onNodeWithTag("account_settings_screen").assertExists()
+            compose.onAllNodes(hasTestTag("account_back") or hasTestTag("coui_back")).assertCountEquals(1)
+            compose.onNodeWithTag("coui_back").assertExists()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     private fun openLibraryHistory() {

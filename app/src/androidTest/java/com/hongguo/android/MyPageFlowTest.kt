@@ -20,7 +20,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MyPageFlowTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0) val startup = startupLoginCompletedRule()
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun myPageOwnsHistoryUpdatesAndPersistentSettings() {
         lateinit var model: HongguoViewModel
@@ -66,7 +67,13 @@ class MyPageFlowTest {
             compose.onNodeWithTag("playback_back").performScrollTo().performClick()
             compose.onNodeWithTag("settings_back").performScrollTo().performClick()
             compose.onNodeWithTag("my_about").performScrollTo().performClick()
-            compose.onNodeWithTag("settings_auto_update").performScrollTo().performClick()
+            compose.onNodeWithTag("about_screen").assertExists()
+            compose.onNodeWithTag("update_check").assertDoesNotExist()
+            compose.onNodeWithTag("settings_auto_update").assertDoesNotExist()
+            pressBack()
+            compose.onNodeWithTag("update_check").performScrollTo().performClick()
+            compose.onNodeWithTag("update_more").performClick()
+            compose.onNodeWithTag("settings_auto_update").performClick()
             assertEquals(!originalAutoplay, model.state.value.autoPlayNext)
             assertEquals(!originalPreload, model.state.value.preloadNext)
             assertEquals(!originalAutomatic, updater.state.value.automaticChecksEnabled)
@@ -84,9 +91,10 @@ class MyPageFlowTest {
                     assertEquals(!originalAutomatic, freshUpdater.state.value.automaticChecksEnabled)
                 }
             } finally { compose.runOnIdle { store.clear() } }
-            compose.onNodeWithTag("update_check").performScrollTo().performClick()
-            compose.onNodeWithTag("update_dialog").assertExists()
-            compose.runOnIdle { updater.dismiss() }
+            compose.onNodeWithTag("update_page").assertExists()
+            pressBack() // Close the options menu first.
+            pressBack()
+            compose.onNodeWithTag("my_screen").assertExists()
         } finally {
             compose.runOnIdle {
                 updater.dismiss()

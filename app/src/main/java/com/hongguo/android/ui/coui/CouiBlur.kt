@@ -7,6 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import io.github.suqi8.coui.kmp.basic.ScrollBehavior
 import io.github.suqi8.coui.kmp.basic.glowScrollOffsetPx
@@ -30,8 +32,6 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 /**
  * 页面背景层与材质模糊桥接。主体照抄
  * `.claude/skills/coui-app/references/scaffold.md` 的 CouiBlur.kt 模板；
- * `topBarGlow` / `topBarColor` 是 phase9 在此基础上的补充，还原自
- * `docs/decompiled-phase9/com/hongguo/android/ui/coui/CouiBlurKt.java`。
  * `PanelBlur` 在单独的 PanelBlur.kt 里（模板里它也在本文件，见该文件注释）。
  *
  * 规则：只有录进背景层的东西才能被模糊；不要让一个元素采样录有自己的背景层。
@@ -124,49 +124,29 @@ fun panelBlur(style: (isDark: Boolean) -> MaterialBlurStyle): PanelBlur? {
     )
 }
 
-/**
- * 顶栏的 COUI 17 光晕（phase9 补充）：有背景层时返回一段画在顶栏里的
- * [TopAppBarGlow] 内容，没有背景层时返回 null（顶栏用实色）。
- */
 @Composable
-fun topBarGlow(scrollBehavior: ScrollBehavior): (@Composable BoxScope.() -> Unit)? {
-    val backdrop = LocalPageBackdrop.current ?: return null
+internal fun topBarGlow(
+    scrollBehavior: ScrollBehavior,
+    backdrop: LayerBackdrop? = LocalPageBackdrop.current,
+): (@Composable BoxScope.() -> Unit)? {
+    if (backdrop == null) return null
     val colors = COUITheme.colorScheme
+    val blurRadius = with(LocalDensity.current) { 18.dp.toPx() }
     return {
         TopAppBarGlow(
             backdrop = backdrop,
-            scrollOffsetPx = scrollBehavior.glowScrollOffsetPx(),
+            scrollOffsetPx = (scrollBehavior.glowScrollOffsetPx() * 5f).coerceAtLeast(0f),
             isDark = colors.isDark,
             baseColor = colors.backgroundWithCard,
+            blurRadiusPx = blurRadius,
             enabled = true,
         )
     }
 }
 
-/** 与 [topBarGlow] 相同，但用固定的滚动偏移（不跟随某个 ScrollBehavior）。 */
 @Composable
-fun topBarGlow(scrollOffsetPx: Float): (@Composable BoxScope.() -> Unit)? {
-    val backdrop = LocalPageBackdrop.current ?: return null
-    val colors = COUITheme.colorScheme
-    return {
-        TopAppBarGlow(
-            backdrop = backdrop,
-            scrollOffsetPx = scrollOffsetPx,
-            isDark = colors.isDark,
-            baseColor = colors.backgroundWithCard,
-            enabled = true,
-        )
-    }
-}
-
-/**
- * 顶栏底色（phase9 补充）：有背景层时透明（让光晕透出来），
- * 没有背景层时用 `backgroundWithCard` 实色。
- */
-@Composable
-fun topBarColor(): Color =
-    if (LocalPageBackdrop.current != null) Color.Transparent
-    else COUITheme.colorScheme.backgroundWithCard
+internal fun topBarColor(backdrop: LayerBackdrop? = LocalPageBackdrop.current): Color =
+    if (backdrop == null) COUITheme.colorScheme.backgroundWithCard else Color.Transparent
 
 private fun MaterialBackdropSpec.toViewBlurStyle(): ViewBlurStyle = ViewBlurStyle(
     blurRadiusPx = blurRadiusPx,

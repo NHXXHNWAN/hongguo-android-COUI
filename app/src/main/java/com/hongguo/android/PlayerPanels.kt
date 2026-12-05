@@ -30,7 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import com.hongguo.android.ui.coui.couiVerticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -46,13 +46,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hongguo.android.ui.coui.panelBlur
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.theme.LocalContentColor
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlin.math.roundToInt
 
@@ -61,7 +61,7 @@ import kotlin.math.roundToInt
  * surface 槽位（cardBackground / surface 在浅色主题下是白色，盖在黑色视频面上会闪白），所以
  * 这个值保留写死色；panelBlur 能拿到页面 backdrop 时面板走模糊 + 透明底色，这里只是回落底色。
  */
-internal val PlayerControlShape = RoundedCornerShape(12.dp)
+internal val PlayerPopoverShape = SquircleShape(20.dp)
 internal val PlayerPanelRadius = 24.dp
 
 internal val PlayerPanelColor: Color
@@ -79,7 +79,8 @@ internal val PlayerPanelColor: Color
 internal fun PlayerSidePanel(visible: Boolean, onDismiss: () -> Unit, tag: String, fromStart: Boolean = false,
                              dim: Boolean = true, containerColor: Color = PlayerPanelColor.copy(alpha = .97f),
                              contentColor: Color = Color.White, content: @Composable ColumnScope.() -> Unit) {
-    BackHandler(enabled = visible, onBack = onDismiss)
+    val presented = visible && LocalPageActive.current
+    BackHandler(enabled = presented, onBack = onDismiss)
     // phase9 同款：面板用 COUI 17 底部弹窗材质模糊（CouiBlur.kt 接线）；播放器没有录进背景层的
     // 祖先时 panelBlur 返回 null，退回不透明底色，外观与原来一致。
     val blur = panelBlur(MaterialBlurDefaults::bottomSheet)
@@ -88,13 +89,13 @@ internal fun PlayerSidePanel(visible: Boolean, onDismiss: () -> Unit, tag: Strin
         // dim = false keeps the picture at full brightness; the transparent layer still closes on a tap.
         // The dim itself is black over the video (a video scrim, not UI chrome), so it stays black
         // in both themes; only the panel behind it follows the theme / blur.
-        AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(180))) {
+        AnimatedVisibility(presented, enter = fadeIn(tween(200)), exit = fadeOut(tween(180))) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (dim) .38f else 0f))
                 .testTag("${tag}_scrim")
                 .pointerInput(onDismiss) { detectTapGestures { onDismiss() } })
         }
         val offscreen: (Int) -> Int = if (fromStart) { width -> -width } else { width -> width }
-        AnimatedVisibility(visible, Modifier.align(if (fromStart) Alignment.CenterStart else Alignment.CenterEnd),
+        AnimatedVisibility(presented, Modifier.align(if (fromStart) Alignment.CenterStart else Alignment.CenterEnd),
             enter = slideInHorizontally(tween(240), offscreen), exit = slideOutHorizontally(tween(200), offscreen)) {
             Column(Modifier.width(panelWidth).fillMaxHeight().testTag(tag)
                 .clip(if (fromStart) RoundedCornerShape(topEnd = PlayerPanelRadius, bottomEnd = PlayerPanelRadius)
@@ -105,7 +106,7 @@ internal fun PlayerSidePanel(visible: Boolean, onDismiss: () -> Unit, tag: Strin
                 .pointerInput(Unit) { detectTapGestures { } }
                 .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars)
                     .only((if (fromStart) WindowInsetsSides.Start else WindowInsetsSides.End) + WindowInsetsSides.Vertical))
-                .padding(start = if (fromStart) 20.dp else 22.dp, end = if (fromStart) 22.dp else 20.dp, top = 22.dp, bottom = 16.dp)) {
+                .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 16.dp)) {
                 CompositionLocalProvider(LocalContentColor provides contentColor) { content() }
             }
         }
@@ -119,7 +120,7 @@ internal fun PlayerSidePanel(visible: Boolean, onDismiss: () -> Unit, tag: Strin
 @Composable
 internal fun <T : Any> PlaybackOptionPicker(
     current: T, options: List<T>, anchor: Rect, origin: Offset, tag: String, optionName: String,
-    label: (T) -> String, onSelect: (T) -> Unit, onDismiss: () -> Unit, itemMinHeight: Dp = 44.dp,
+    label: (T) -> String, onSelect: (T) -> Unit, onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
     Box(Modifier.fillMaxSize().testTag("${tag}_scrim").pointerInput(onDismiss) { detectTapGestures { onDismiss() } })
@@ -140,16 +141,16 @@ internal fun <T : Any> PlaybackOptionPicker(
             }
         }
         .width(IntrinsicSize.Max)
-        .clip(PlayerControlShape)
+        .clip(PlayerPopoverShape)
         .background(PlayerPanelColor.copy(alpha = .94f))
-        .verticalScroll(rememberScrollState())
+        .couiVerticalScroll(rememberScrollState())
         .padding(vertical = 6.dp)
         .testTag("${tag}_list")) {
         options.forEach { option ->
             val isSelected = current == option
             val optionLabel = label(option)
             val optionId = option.toString().ifEmpty { "auto" }
-            Box(Modifier.fillMaxWidth().heightIn(min = itemMinHeight).testTag("${tag}_$optionId")
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tag}_$optionId")
                 .semantics { selected = isSelected; contentDescription = "$optionLabel$optionName" }
                 .clickable { onSelect(option) }.padding(horizontal = 22.dp),
                 contentAlignment = Alignment.Center) {
@@ -157,7 +158,7 @@ internal fun <T : Any> PlaybackOptionPicker(
                 // param (COUI Text lets explicit params override the style), so the size/weight
                 // still follow the selection exactly as before.
                 Text(optionLabel, style = COUITheme.textStyles.bodyM,
-                    color = if (isSelected) COUITheme.colorScheme.primary else COUITheme.colorScheme.labelOnColor, fontSize = 14.sp,
+                    color = if (isSelected) COUITheme.colorScheme.primaryText else COUITheme.colorScheme.labelOnColor, fontSize = 14.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
             }
         }

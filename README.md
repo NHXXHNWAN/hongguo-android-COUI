@@ -19,7 +19,7 @@
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest
 ```
 
-APK 输出到 `app/build/outputs/apk/debug/`。COUI fork 的正式更新指向自己的发布仓库，见[发布流程](RELEASING.md)。[移植记录](PORTING_NOTES.md)保留历史实现和取舍；上游原版用法见 [v0.8.7 文档](https://github.com/OOIUa/hongguo-android/tree/v0.8.7)。
+APK 输出到 `app/build/outputs/apk/debug/`。COUI fork 的正式更新指向自己的发布仓库，见[发布流程](RELEASING.md)。[更新日志](CHANGELOG.md)汇总了七次界面预览。[移植记录](PORTING_NOTES.md)保留历史实现和取舍；上游原版用法见 [v0.8.7 文档](https://github.com/OOIUa/hongguo-android/tree/v0.8.7)。
 
 ## Star History
 

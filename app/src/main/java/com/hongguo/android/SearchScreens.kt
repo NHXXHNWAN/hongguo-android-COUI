@@ -2,9 +2,9 @@ package com.hongguo.android
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +44,10 @@ import coil.request.ImageRequest
 import com.hongguo.android.ui.coui.CouiPageScaffold
 import com.hongguo.android.ui.coui.CouiTopBarStyle
 import com.hongguo.android.ui.coui.isWideWindow
+import com.hongguo.android.ui.coui.mergedWith
+import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.CardDefaults
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.EmptyState
@@ -61,9 +63,6 @@ import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
 import io.github.suqi8.coui.kmp.icon.extended.Image
 import io.github.suqi8.coui.kmp.icon.extended.Search
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.overScrollVertical
-import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
-import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 
 /**
  * 搜索页（COUI 示例样式，参照 CatalogHomePage / CatalogSearchBar）：
@@ -109,28 +108,27 @@ internal fun SearchScreen(state: HongguoUiState, model: HongguoViewModel, trendi
             )
         },
     ) { scope ->
-        Box(Modifier.fillMaxSize().padding(scope.contentPadding)) {
+        val listPadding = scope.contentPadding.mergedWith(
+            PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        ).mergedWith(PaddingValues(bottom = 16.dp)).plusNavClearance()
+        Box(Modifier.fillMaxSize()) {
             if (searchState.isContentVisible) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().topAppBarSearchContent(searchState)
-                        .overScrollVertical().scrollEndHaptic(),
+                CouiLazyColumn(
+                    modifier = Modifier.fillMaxSize().topAppBarSearchContent(searchState),
                     state = contentList,
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp).plusNavClearance(),
+                    contentPadding = listPadding,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    flingBehavior = rememberCOUIFlingBehavior(),
                 ) {
                     if (trending.isNotEmpty()) item { TrendingList(trending, open) }
                 }
             }
             if (searchState.isResultsVisible) {
-                LazyColumn(
+                CouiLazyColumn(
                     modifier = Modifier.fillMaxSize().topAppBarSearchResults(searchState)
-                        .overScrollVertical().scrollEndHaptic()
                         .testTag("search_results"),
                     state = list,
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp).plusNavClearance(),
+                    contentPadding = listPadding,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    flingBehavior = rememberCOUIFlingBehavior(),
                 ) {
                     if (state.suggestions.isNotEmpty() && !state.searching) {
                         item {
@@ -149,14 +147,19 @@ internal fun SearchScreen(state: HongguoUiState, model: HongguoViewModel, trendi
 
 @Composable
 private fun SuggestionRows(suggestions: List<String>, modifier: Modifier, onPick: (String) -> Unit) {
-    Column(modifier.testTag("search_suggestions")) {
-        suggestions.forEach { suggestion ->
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(suggestion) }
-                .heightIn(min = 44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(COUIIcons.Search, null, tint = COUITheme.colorScheme.labelSecondary, modifier = Modifier.size(20.dp))
-                Text(suggestion, color = COUITheme.colorScheme.labelPrimary, style = COUITheme.textStyles.bodyL,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Card(modifier = modifier.testTag("search_suggestions"), cornerRadius = 16.dp) {
+        CardListGroup {
+            suggestions.forEach { suggestion ->
+                item {
+                    BasicComponent(
+                        title = suggestion,
+                        startAction = {
+                            Icon(COUIIcons.Search, null, tint = COUITheme.colorScheme.labelSecondary,
+                                modifier = Modifier.size(20.dp))
+                        },
+                        onClick = { onPick(suggestion) },
+                    )
+                }
             }
         }
     }
@@ -220,9 +223,9 @@ private fun LazyListScope.searchResultItems(
 @Composable
 internal fun DramaResult(card: DramaCard, index: Int, tag: String = "result_$index", onClick: () -> Unit) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag), cornerRadius = 16.dp) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Cover(card.cover, card.title, Modifier.width(80.dp).height(108.dp))
-            Column(Modifier.weight(1f).heightIn(min = 108.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Cover(card.cover, Modifier.width(76.dp).height(108.dp))
+            Column(Modifier.weight(1f).heightIn(min = 108.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(card.title, color = COUITheme.colorScheme.labelPrimary,
                     style = COUITheme.textStyles.headlineXS, fontWeight = FontWeight.Bold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -251,13 +254,28 @@ internal fun PosterImage(url: String, modifier: Modifier) {
     }
 }
 
+internal val DramaPosterShape = SquircleShape(14.dp)
+
+/** One clip for the placeholder, artwork and any badges or progress drawn over it. */
 @Composable
-internal fun Cover(url: String, title: String, modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(COUITheme.colorScheme.container4), Alignment.Center) {
-        // COUI 没有电影胶片图标，用图片图标做海报占位。
-        Icon(COUIIcons.Image, null, tint = COUITheme.colorScheme.labelSecondary.copy(alpha = .45f), modifier = Modifier.size(28.dp))
-        PosterImage(url, Modifier.fillMaxSize())
+internal fun Cover(url: String, modifier: Modifier, overlay: @Composable BoxScope.() -> Unit = {}) {
+    Box(modifier.clip(DramaPosterShape).background(COUITheme.colorScheme.container4)) {
+        PosterLayers(url)
+        overlay()
     }
+}
+
+/** Artwork inside a frame that already handles clipping and background. */
+@Composable
+internal fun PosterArtwork(url: String, modifier: Modifier) {
+    Box(modifier) { PosterLayers(url) }
+}
+
+@Composable
+private fun BoxScope.PosterLayers(url: String) {
+    Icon(COUIIcons.Image, null, tint = COUITheme.colorScheme.labelSecondary.copy(alpha = .45f),
+        modifier = Modifier.align(Alignment.Center).size(28.dp))
+    PosterImage(url, Modifier.matchParentSize())
 }
 
 /** 失败提示：分组卡片，底色是 COUI 的 containerRed（提示红），文字是 primaryText。 */

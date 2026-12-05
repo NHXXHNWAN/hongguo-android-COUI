@@ -23,13 +23,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import com.hongguo.android.ui.coui.CouiLazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import com.hongguo.android.ui.coui.couiVerticalScroll
 import com.hongguo.android.ui.coui.CouiPageContentScope
 import com.hongguo.android.ui.coui.CouiPageScaffold
 import com.hongguo.android.ui.coui.CouiTopBarStyle
@@ -55,8 +55,6 @@ import io.github.suqi8.coui.kmp.icon.extended.Search
 import io.github.suqi8.coui.kmp.icon.extended.Tune
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.overScrollVertical
-import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,14 +81,16 @@ import java.util.Locale
  */
 @Composable
 internal fun HomeScreen(state: HongguoUiState, model: HongguoViewModel) {
+    val wide = isWideLayout()
     CouiPageScaffold(
         title = "首页",
         modifier = Modifier.fillMaxSize().testTag("home_screen"),
-        topBarStyle = CouiTopBarStyle.SettingsHome,
+        topBarStyle = CouiTopBarStyle.Section,
         wide = isWideWindow(),
         topBarBottomContent = {
-            Box(Modifier.padding(horizontal = 16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 CatalogSearchEntry("搜索剧名，发现好故事", "home_search") { model.selectTab(AppTab.SEARCH) }
+                if (wide) HomeFeedTabs(state, model)
             }
         },
     ) { scope ->
@@ -99,7 +99,7 @@ internal fun HomeScreen(state: HongguoUiState, model: HongguoViewModel) {
             emptyHint = "可以刷新，或切换上方内容类型。", onOpen = model::openDrama,
             onRefresh = model::refreshHome, onMore = model::loadMoreHome, skipLeading = 1,
             scope = scope,
-            feedTabs = { HomeFeedTabs(state, model) },
+            feedTabs = if (wide) null else ({ HomeFeedTabs(state, model) }),
             header = {
                 state.home.items.firstOrNull()?.let { featured ->
                     item(key = "home_featured", span = { GridItemSpan(maxLineSpan) }) {
@@ -129,7 +129,7 @@ private fun HomeFeedTabs(state: HongguoUiState, model: HongguoViewModel) {
             modifier = Modifier.weight(1f).testTag("home_feed_tabs"),
         )
         IconButton(onClick = model::refreshHome, enabled = !state.home.loading,
-            modifier = Modifier.size(36.dp).testTag("home_refresh")) {
+            modifier = Modifier.size(48.dp).testTag("home_refresh")) {
             Icon(COUIIcons.Refresh, "刷新首页", tint = COUITheme.colorScheme.labelSecondary)
         }
     }
@@ -148,15 +148,15 @@ private fun warmColumns(): Int {
 @Composable
 private fun WarmFeaturedBanner(card: DramaCard, onOpen: () -> Unit, onPlay: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp).testTag("home_featured"),
+        modifier = Modifier.fillMaxWidth().testTag("home_featured"),
         cornerRadius = 20.dp,
         onClick = onOpen,
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val posterWidth = (maxWidth * .36f).coerceAtMost(120.dp)
+            val posterWidth = (maxWidth * .30f).coerceAtMost(106.dp)
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Cover(card.cover, card.title, Modifier.width(posterWidth).aspectRatio(DramaPosterRatio))
+                Cover(card.cover, Modifier.width(posterWidth).aspectRatio(DramaPosterRatio))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("今日推荐", color = COUITheme.colorScheme.primaryText,
                         style = COUITheme.textStyles.bodyXS, fontWeight = FontWeight.SemiBold)
@@ -180,7 +180,7 @@ private fun WarmFeaturedBanner(card: DramaCard, onOpen: () -> Unit, onPlay: () -
 /** 继续观看：分组标题 + 分组卡片，卡片里是横向滚动的在看条目。 */
 @Composable
 private fun WarmContinueRail(entries: List<LibraryEntry>, onOpen: (LibraryEntry) -> Unit, onHistory: () -> Unit) {
-    Column(Modifier.fillMaxWidth().testTag("home_continue"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().testTag("home_continue"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PreferenceCategory(
             title = "继续观看",
             endWidget = {
@@ -188,6 +188,7 @@ private fun WarmContinueRail(entries: List<LibraryEntry>, onOpen: (LibraryEntry)
                 Row(
                     modifier = Modifier.testTag("home_continue_history")
                         .clickable(role = Role.Button, onClick = onHistory)
+                        .heightIn(min = 48.dp)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -198,7 +199,7 @@ private fun WarmContinueRail(entries: List<LibraryEntry>, onOpen: (LibraryEntry)
                 }
             },
         )
-        Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
             LazyRow(
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -209,7 +210,7 @@ private fun WarmContinueRail(entries: List<LibraryEntry>, onOpen: (LibraryEntry)
                         modifier = Modifier.width(250.dp).testTag(if (entry == entries.first()) "home_continue_play" else "home_continue_${entry.card.id}")) {
                         Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Cover(entry.card.cover, entry.card.title, Modifier.width(54.dp).height(72.dp))
+                            Cover(entry.card.cover, Modifier.width(54.dp).height(72.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(entry.card.title, color = COUITheme.colorScheme.labelPrimary,
                                     style = COUITheme.textStyles.bodyM, fontWeight = FontWeight.SemiBold,
@@ -256,7 +257,7 @@ internal fun CategoryScreen(state: HongguoUiState, model: HongguoViewModel) {
     CouiPageScaffold(
         title = "发现",
         modifier = Modifier.fillMaxSize().testTag("category_screen"),
-        topBarStyle = CouiTopBarStyle.SettingsHome,
+        topBarStyle = CouiTopBarStyle.Section,
         wide = isWideWindow(),
         topBarBottomContent = {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
@@ -280,8 +281,8 @@ internal fun CategoryScreen(state: HongguoUiState, model: HongguoViewModel) {
                     }
                 }
                 item(key = "category_filters", span = { GridItemSpan(maxLineSpan) }) {
-                    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
-                        cornerRadius = 16.dp) {
+                    Card(modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 20.dp) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(COUIIcons.Tune, null, tint = COUITheme.colorScheme.labelSecondary, modifier = Modifier.size(20.dp))
@@ -299,6 +300,7 @@ internal fun CategoryScreen(state: HongguoUiState, model: HongguoViewModel) {
                                 Row(
                                     modifier = Modifier.testTag("toggle_filters")
                                         .clickable(role = Role.Button) { expanded = !expanded }
+                                        .heightIn(min = 48.dp)
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -310,7 +312,7 @@ internal fun CategoryScreen(state: HongguoUiState, model: HongguoViewModel) {
                                 }
                             }
                             if (expanded) {
-                                Column(Modifier.fillMaxWidth().heightIn(max = filterHeight).verticalScroll(rememberScrollState()),
+                                Column(Modifier.fillMaxWidth().heightIn(max = filterHeight).couiVerticalScroll(rememberScrollState()),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     if (state.filtersLoading) CatalogLoading("正在加载筛选…")
                                     state.filterGroups.forEach { group ->
@@ -341,13 +343,13 @@ internal fun CategoryScreen(state: HongguoUiState, model: HongguoViewModel) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Button(onClick = model::resetBrowse,
                                         modifier = Modifier.weight(1f).testTag("reset_filters"),
-                                        cornerRadius = 12.dp, minHeight = 48.dp,
+                                        minHeight = 48.dp,
                                         colors = ButtonDefaults.buttonColorsTransparent(contentColor = COUITheme.colorScheme.primaryText)) {
                                         Text("重置", style = COUITheme.textStyles.buttonM)
                                     }
                                     Button(onClick = model::applyBrowse, enabled = !state.category.loading,
                                         modifier = Modifier.weight(1f).testTag("apply_filters"),
-                                        cornerRadius = 12.dp, minHeight = 48.dp,
+                                        minHeight = 48.dp,
                                         colors = ButtonDefaults.buttonColorsPrimary()) {
                                         Text(if (dirty) "应用筛选" else "重新查询", style = COUITheme.textStyles.buttonM)
                                     }
@@ -365,11 +367,11 @@ internal fun CategoryScreen(state: HongguoUiState, model: HongguoViewModel) {
 @Composable
 internal fun CatalogSearchEntry(placeholder: String, tag: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(COUITheme.colorScheme.container4)
-        .clickable(role = Role.Button, onClick = onClick).heightIn(min = 38.dp)
+        .clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp)
         .testTag(tag).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(COUIIcons.Search, null, tint = COUITheme.colorScheme.labelSecondary, modifier = Modifier.size(24.dp))
-        Text(placeholder, color = COUITheme.colorScheme.labelSecondary, style = COUITheme.textStyles.bodyL,
+        Icon(COUIIcons.Search, null, tint = COUITheme.colorScheme.labelSecondary, modifier = Modifier.size(20.dp))
+        Text(placeholder, color = COUITheme.colorScheme.labelSecondary, style = COUITheme.textStyles.bodyM,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -399,14 +401,13 @@ private fun CatalogGrid(
     val results: @Composable () -> Unit = {
         LoadAheadEffect(feed, { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 },
             { grid.layoutInfo.totalItemsCount }, canLoadMore, onMore)
-        LazyVerticalGrid(columns = if (resultColumns > 0) GridCells.Fixed(resultColumns) else GridCells.Adaptive(minimumCardWidth), state = grid,
-            modifier = Modifier.fillMaxSize().testTag("${tagPrefix}_results")
-                .overScrollVertical().scrollEndHaptic(),
-            contentPadding = scope.contentPadding.mergedWith(PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp).plusNavClearance()),
-            horizontalArrangement = Arrangement.spacedBy(if (resultColumns >= 3) 10.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CouiLazyVerticalGrid(columns = if (resultColumns > 0) GridCells.Fixed(resultColumns) else GridCells.Adaptive(minimumCardWidth), state = grid,
+            modifier = Modifier.fillMaxSize().testTag("${tagPrefix}_results"),
+            contentPadding = scope.contentPadding.mergedWith(PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp).plusNavClearance()),
+            horizontalArrangement = Arrangement.spacedBy(if (resultColumns >= 3) 10.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!wide) {
-                header()
                 if (feedTabs != null) item(key = "home_feeds", span = { GridItemSpan(maxLineSpan) }) { feedTabs() }
+                header()
             }
             if (!feed.loaded && feed.items.isEmpty() && feed.error == null) {
                 item(key = "${tagPrefix}_initial_loading", span = { GridItemSpan(maxLineSpan) }) {
@@ -436,17 +437,14 @@ private fun CatalogGrid(
         }
     }
     if (wide) {
-        // Each pane owns its lazy grid. Keep the home feed controls above the posters while they scroll.
+        // Independent scroll panes share the same top-bar inset.
         Row(Modifier.fillMaxSize()) {
-            LazyVerticalGrid(columns = GridCells.Fixed(1), state = controlsGrid,
-                modifier = Modifier.weight(1f).fillMaxHeight().overScrollVertical().scrollEndHaptic(),
-                contentPadding = scope.contentPadding.mergedWith(PaddingValues(horizontal = 20.dp, vertical = 8.dp)),
+            CouiLazyVerticalGrid(columns = GridCells.Fixed(1), state = controlsGrid,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentPadding = scope.contentPadding.mergedWith(PaddingValues(horizontal = 16.dp, vertical = 8.dp)),
                 verticalArrangement = Arrangement.spacedBy(12.dp), content = header)
             Box(Modifier.width(1.dp).fillMaxHeight().background(colors.divider))
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                if (feedTabs != null) Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp)) { feedTabs() }
-                Box(Modifier.weight(1f)) { results() }
-            }
+            Box(Modifier.weight(1f).fillMaxHeight()) { results() }
         }
     } else {
         results()
@@ -457,8 +455,7 @@ private fun CatalogGrid(
 private fun CatalogPoster(card: DramaCard, tag: String, tall: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).testTag(tag),
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Cover(card.cover, card.title, Modifier.fillMaxWidth().aspectRatio(DramaPosterRatio)
-            .clip(RoundedCornerShape(if (tall) 12.dp else 16.dp)))
+        Cover(card.cover, Modifier.fillMaxWidth().aspectRatio(DramaPosterRatio))
         Text(card.title, color = COUITheme.colorScheme.labelPrimary,
             style = if (tall) COUITheme.textStyles.bodyS else COUITheme.textStyles.bodyM,
             fontWeight = FontWeight.Medium, maxLines = if (tall) 2 else 1, overflow = TextOverflow.Ellipsis)

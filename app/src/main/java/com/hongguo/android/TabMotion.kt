@@ -100,14 +100,12 @@ internal fun Modifier.slidingIndicator(state: TabIndicatorState, selected: Any, 
 
 /** Filled capsule behind the selected segment of a segmented control, sliding between segments. */
 @Composable
-internal fun Modifier.slidingPill(state: TabIndicatorState, selected: Any, color: Color, corner: Dp,
-                                  vertical: Dp = 0.dp): Modifier {
+internal fun Modifier.slidingPill(state: TabIndicatorState, selected: Any, color: Color): Modifier {
     val track = rememberIndicatorTrack(state, selected)
     return drawBehind {
-        val (left, w) = track.current() ?: return@drawBehind
-        val inset = vertical.toPx()
-        drawRoundRect(color, topLeft = Offset(left, inset), size = Size(w, size.height - inset * 2),
-            cornerRadius = CornerRadius(corner.toPx()))
+        val (left, width) = track.current() ?: return@drawBehind
+        drawRoundRect(color, topLeft = Offset(left, 0f), size = Size(width, size.height),
+            cornerRadius = CornerRadius(minOf(width, size.height) / 2f))
     }
 }
 

@@ -3,6 +3,7 @@ package com.hongguo.android
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +17,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -70,7 +72,7 @@ internal fun CloudLibraryContent(
         if (owner != null && state.sessionStatus == AccountSessionStatus.LOGGED_IN && !state.busy) accountModel.refresh()
     }
     var removeTarget by remember(owner, state.sessionStatus) { mutableStateOf<LibraryEntry?>(null) }
-    LazyColumn(
+    CouiLazyColumn(
         modifier = Modifier.fillMaxSize().testTag("cloud_library"),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp).plusNavClearance(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -176,8 +178,9 @@ internal fun LazyListScope.cloudLibraryItems(
                 Row(
                     modifier = Modifier
                         .weight(1f)
+                        .horizontalScroll(rememberScrollState())
                         .slidingIndicator(tabs, selectedSection, COUITheme.colorScheme.primary, width = 20.dp, height = 3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(22.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     cloudLibrarySections.forEach { (section, title) ->
@@ -189,7 +192,7 @@ internal fun LazyListScope.cloudLibraryItems(
                             modifier = Modifier
                                 .tabAnchor(tabs, section)
                                 .quietSelectable(selected) { accountModel.selectSection(section) }
-                                .heightIn(min = 42.dp)
+                                .heightIn(min = 48.dp)
                                 .padding(bottom = 10.dp)
                                 .testTag("account_section_${section.name.lowercase(Locale.ROOT)}"),
                             verticalAlignment = Alignment.Bottom,
@@ -198,15 +201,13 @@ internal fun LazyListScope.cloudLibraryItems(
                             Text(
                                 text = title,
                                 color = labelColor,
-                                // 选中态 18sp / 未选中 15sp 之间有动画过渡（animatedTabSize），
-                                // 不是固定字号，textStyles 没有对应的动画 token，保留。
-                                fontSize = animatedTabSize(selected, 18.sp, 15.sp),
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                style = COUITheme.textStyles.bodyM,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             )
                             Text(
                                 text = count.toString(),
                                 color = countColor,
-                                style = COUITheme.textStyles.description,
+                                style = COUITheme.textStyles.bodyXS,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(bottom = 1.dp),
                             )
@@ -318,14 +319,7 @@ private fun AccountLibraryCell(
             .testTag("account_entry_${entry.card.id}"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(DramaPosterRatio)
-                .clip(RoundedCornerShape(15.dp))
-                .background(COUITheme.colorScheme.container4),
-        ) {
-            Cover(entry.card.cover, entry.card.title, Modifier.fillMaxSize())
+        Cover(entry.card.cover, Modifier.fillMaxWidth().aspectRatio(DramaPosterRatio)) {
             if (section != AccountSection.RESERVATIONS && epBadge != null) {
                 // 封面底部黑色渐变罩 + 半透明黑角标底：保证集数文字在任意封面上
                 // 可读，是图片上的遮罩而非主题色，保留 Color.Black。
@@ -340,7 +334,7 @@ private fun AccountLibraryCell(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(6.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.5f))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                     contentAlignment = Alignment.Center,

@@ -10,18 +10,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import com.hongguo.android.ui.coui.CouiPageScaffold
-import com.hongguo.android.ui.coui.isWideWindow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,10 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,7 +42,6 @@ import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
@@ -57,7 +50,6 @@ import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Contacts
-import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.icon.extended.UploadCloud
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
@@ -124,23 +116,11 @@ internal fun AccountSettingsScreen(
         }
     }
 
-    val navClearance = LocalNavClearance.current
-
-    CouiPageScaffold(
-        title = "账号设置",
+    SettingsPage(
+        title = stringResource(R.string.settings_account),
         onBack = onBack,
-        wide = isWideWindow(),
-        modifier = Modifier.testTag("account_settings_screen"),
-    ) { scope ->
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(scope.contentPadding)
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 28.dp + navClearance),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        tag = "account_settings_screen",
     ) {
-
         if (state.message != null || state.loginDiagnostic != null) {
             Card(
                 cornerRadius = 18.dp,
@@ -195,7 +175,6 @@ internal fun AccountSettingsScreen(
             }
         }
 
-        // 1. Account Identity & Status Card
         PreferenceCategory(title = "账号")
         AccountSettingsIdentityCard(
             state = state,
@@ -212,242 +191,198 @@ internal fun AccountSettingsScreen(
             onVerifySaved = accountModel::refresh,
         )
 
-        // 2. Watch Progress Sync & Cloud Sync Card：开关已是 COUI SwitchPreference。
-        PreferenceCategory(title = "同步")
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp)
-                .testTag("account_settings_sync_card"),
+        SettingsGroup(
+            modifier = Modifier.testTag("account_settings_sync_card"),
+            title = "同步",
         ) {
-            CardListGroup {
-                item {
-                    SwitchPreference(
-                        checked = signedIn && state.syncEnabled,
-                        onCheckedChange = accountModel::setSyncEnabled,
-                        title = "同步此后观看进度",
-                        summary = when {
-                            signedIn && state.syncEnabled -> "仅同步此后的观看进度"
-                            signedIn -> "开启后仅同步新进度"
-                            sessionStatus == AccountSessionStatus.WEBSITE_ONLY -> "连接账号后可开启"
-                            sessionStatus == AccountSessionStatus.NEEDS_VERIFICATION -> "验证账号后可管理"
-                            sessionStatus == AccountSessionStatus.RESTORING -> "正在确认账号状态…"
-                            else -> "登录后可开启"
-                        },
-                        enabled = signedIn && !state.busy,
-                        modifier = Modifier.testTag("account_sync_switch"),
-                    )
-                }
+            item {
+                SwitchPreference(
+                    checked = signedIn && state.syncEnabled,
+                    onCheckedChange = accountModel::setSyncEnabled,
+                    title = "同步此后观看进度",
+                    summary = when {
+                        signedIn && state.syncEnabled -> "仅同步此后的观看进度"
+                        signedIn -> "开启后仅同步新进度"
+                        sessionStatus == AccountSessionStatus.WEBSITE_ONLY -> "连接账号后可开启"
+                        sessionStatus == AccountSessionStatus.NEEDS_VERIFICATION -> "验证账号后可管理"
+                        sessionStatus == AccountSessionStatus.RESTORING -> "正在确认账号状态…"
+                        else -> "登录后可开启"
+                    },
+                    enabled = signedIn && !state.busy,
+                    modifier = Modifier.testTag("account_sync_switch"),
+                )
+            }
 
-                // Sync status & pending progress queue
-                item {
-                    val canFlush = signedIn && state.syncEnabled && state.pendingProgressCount > 0 && !state.busy
-                    BasicComponent(
-                        modifier = Modifier.testTag("account_settings_sync_status"),
-                        startAction = {
-                            Icon(
-                                imageVector = COUIIcons.UploadCloud,
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                                tint = if (signedIn && state.syncEnabled) COUITheme.colorScheme.success else COUITheme.colorScheme.labelSecondary,
-                            )
-                        },
-                        endActions = {
-                            if (canFlush) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = COUITheme.colorScheme.containerRed,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .testTag("account_settings_flush")
-                                        .clickable { accountModel.flushProgress(ownerKey) },
-                                ) {
-                                    Text(
-                                        text = "立即上报",
-                                        color = COUITheme.colorScheme.primaryText,
-                                        style = COUITheme.textStyles.bodyXS,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    )
-                                }
-                            } else {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = when {
-                                        !signedIn -> COUITheme.colorScheme.container4
-                                        state.syncEnabled -> COUITheme.colorScheme.success.copy(alpha = 0.12f)
-                                        else -> COUITheme.colorScheme.container4
-                                    },
-                                ) {
-                                    Text(
-                                        text = when {
-                                            !signedIn -> "仅本机"
-                                            state.syncEnabled -> "自动上报"
-                                            else -> "已关闭"
-                                        },
-                                        color = if (signedIn && state.syncEnabled) COUITheme.colorScheme.success else COUITheme.colorScheme.labelSecondary,
-                                        style = COUITheme.textStyles.bodyXS,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    )
-                                }
-                            }
-                        },
-                    ) {
-                        Text("进度上报状态", color = COUITheme.colorScheme.labelPrimary, style = COUITheme.textStyles.bodyM, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = when {
-                                !signedIn -> "未连接云账号，播放进度仅保存在当前设备"
-                                state.pendingProgressCount > 0 -> "还有 ${state.pendingProgressCount} 条观看进度待确认上报"
-                                state.lastSyncAt > 0L -> "最近云端同步：${formatAccountSyncTime(state.lastSyncAt)}"
-                                state.syncEnabled -> "等待新的播放记录触发自动上报"
-                                else -> "已暂停上报，本机观看记录不受影响"
-                            },
-                            color = if (signedIn && state.pendingProgressCount > 0) COUITheme.colorScheme.orange else COUITheme.colorScheme.labelSecondary,
-                            style = COUITheme.textStyles.bodyXS,
-                            modifier = if (state.pendingProgressCount > 0) Modifier.testTag("account_pending_progress") else Modifier,
+            // Sync status & pending progress queue
+            item {
+                val canFlush = signedIn && state.syncEnabled && state.pendingProgressCount > 0 && !state.busy
+                BasicComponent(
+                    modifier = Modifier.testTag("account_settings_sync_status"),
+                    startAction = {
+                        Icon(
+                            imageVector = COUIIcons.UploadCloud,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                            tint = if (signedIn && state.syncEnabled) COUITheme.colorScheme.success else COUITheme.colorScheme.labelSecondary,
                         )
-                    }
-                }
-
-                // Manual cloud library refresh
-                item {
-                    val canRefresh = (signedIn || sessionStatus == AccountSessionStatus.NEEDS_VERIFICATION) && !state.busy
-                    BasicComponent(
-                        modifier = Modifier.testTag("account_settings_refresh"),
-                        startAction = {
-                            if (state.busy) {
-                                CircularProgressIndicator(
-                                    size = 20.dp,
-                                    strokeWidth = 2.dp,
-                                    colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = COUITheme.colorScheme.tips),
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = COUIIcons.Refresh,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(24.dp),
-                                    tint = if (canRefresh) COUITheme.colorScheme.tips else COUITheme.colorScheme.labelSecondary,
-                                )
-                            }
-                        },
-                        endActions = {
+                    },
+                    endActions = {
+                        if (canFlush) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (canRefresh) COUITheme.colorScheme.container4 else Color.Transparent,
+                                color = COUITheme.colorScheme.containerRed,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .testTag("account_settings_flush")
+                                    .clickable { accountModel.flushProgress(ownerKey) },
                             ) {
                                 Text(
-                                    text = if (state.busy) "同步中" else "刷新",
-                                    color = if (canRefresh) COUITheme.colorScheme.labelPrimary else COUITheme.colorScheme.labelSecondary.copy(alpha = 0.65f),
+                                    text = "立即上报",
+                                    color = COUITheme.colorScheme.primaryText,
                                     style = COUITheme.textStyles.bodyXS,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 )
                             }
+                        } else {
+                            Surface(
+                                shape = CircleShape,
+                                color = when {
+                                    !signedIn -> COUITheme.colorScheme.container4
+                                    state.syncEnabled -> COUITheme.colorScheme.success.copy(alpha = 0.12f)
+                                    else -> COUITheme.colorScheme.container4
+                                },
+                            ) {
+                                Text(
+                                    text = when {
+                                        !signedIn -> "仅本机"
+                                        state.syncEnabled -> "自动上报"
+                                        else -> "已关闭"
+                                    },
+                                    color = if (signedIn && state.syncEnabled) COUITheme.colorScheme.success else COUITheme.colorScheme.labelSecondary,
+                                    style = COUITheme.textStyles.bodyXS,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    },
+                ) {
+                    Text("进度上报状态", color = COUITheme.colorScheme.labelPrimary, style = COUITheme.textStyles.bodyM, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = when {
+                            !signedIn -> "未连接云账号，播放进度仅保存在当前设备"
+                            state.pendingProgressCount > 0 -> "还有 ${state.pendingProgressCount} 条观看进度待确认上报"
+                            state.lastSyncAt > 0L -> "最近云端同步：${formatAccountSyncTime(state.lastSyncAt)}"
+                            state.syncEnabled -> "等待新的播放记录触发自动上报"
+                            else -> "已暂停上报，本机观看记录不受影响"
                         },
-                        onClick = accountModel::refresh,
-                        enabled = canRefresh,
-                    ) {
-                        Text(
-                            text = if (sessionStatus == AccountSessionStatus.NEEDS_VERIFICATION) "重新验证并刷新账号" else "刷新账号数据",
-                            color = if (canRefresh || state.busy) COUITheme.colorScheme.labelPrimary else COUITheme.colorScheme.labelPrimary.copy(alpha = 0.55f),
-                            style = COUITheme.textStyles.bodyM,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = when {
-                                state.busy -> "正在与红果云端同步数据…"
-                                signedIn -> "更新观看历史、收藏、点赞和预约"
-                                sessionStatus == AccountSessionStatus.NEEDS_VERIFICATION -> "恢复网络后可重新验证账号并刷新数据"
-                                else -> "登录红果账号后可手动刷新"
-                            },
-                            color = COUITheme.colorScheme.labelSecondary,
-                            style = COUITheme.textStyles.bodyXS,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-
-        // 3. Account & Session Management Card
-        PreferenceCategory(title = "账号管理")
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
-        ) {
-            CardListGroup {
-                item {
-                    ArrowPreference(
-                        title = if (signedIn) "我的账号" else "登录与连接方式",
-                        // COUI ArrowPreference 的 summary 是纯 String，没有 maxLines 参数：
-                        // 文案缩到一行内（原 12 字会折成两行），单行由短文案保证。
-                        summary = if (signedIn) "收藏 · 点赞 · 预约" else "验证码 · 扫码登录",
-                        startAction = {
-                            Icon(COUIIcons.Contacts, null, Modifier.size(24.dp), tint = COUITheme.colorScheme.primary)
-                        },
-                        onClick = onOpenAccount,
-                        modifier = Modifier.testTag("account_settings_open_account"),
+                        color = if (signedIn && state.pendingProgressCount > 0) COUITheme.colorScheme.orange else COUITheme.colorScheme.labelSecondary,
+                        style = COUITheme.textStyles.bodyXS,
+                        modifier = if (state.pendingProgressCount > 0) Modifier.testTag("account_pending_progress") else Modifier,
                     )
                 }
+            }
 
-                if (hasSavedSession || localResetRequired) {
-                    item {
-                        ArrowPreference(
-                            title = when {
-                                localResetRequired -> "清除本机保存的登录态"
-                                sessionStatus == AccountSessionStatus.WEBSITE_ONLY -> "退出已保存的官网登录"
-                                else -> "退出红果账号"
-                            },
-                            summary = "停止同步，保留未登录记录",
-                            titleColor = BasicComponentDefaults.titleColor(color = COUITheme.colorScheme.primaryText),
-                            startAction = {
-                                Icon(AppIcons.Logout, null, Modifier.size(24.dp), tint = COUITheme.colorScheme.primaryText)
-                            },
-                            onClick = { logoutRequested = true },
-                            enabled = !state.busy,
-                            modifier = Modifier.testTag("account_settings_logout"),
-                        )
-                    }
+            // Manual cloud library refresh
+            item {
+                val canRefresh = (signedIn || sessionStatus == AccountSessionStatus.NEEDS_VERIFICATION) && !state.busy
+                BasicComponent(
+                    modifier = Modifier.testTag("account_settings_refresh"),
+                    startAction = {
+                        if (state.busy) {
+                            CircularProgressIndicator(
+                                size = 20.dp,
+                                strokeWidth = 2.dp,
+                                colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = COUITheme.colorScheme.tips),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = COUIIcons.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = if (canRefresh) COUITheme.colorScheme.tips else COUITheme.colorScheme.labelSecondary,
+                            )
+                        }
+                    },
+                    endActions = {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (canRefresh) COUITheme.colorScheme.container4 else Color.Transparent,
+                        ) {
+                            Text(
+                                text = if (state.busy) "同步中" else "刷新",
+                                color = if (canRefresh) COUITheme.colorScheme.labelPrimary else COUITheme.colorScheme.labelSecondary.copy(alpha = 0.65f),
+                                style = COUITheme.textStyles.bodyXS,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    },
+                    onClick = accountModel::refresh,
+                    enabled = canRefresh,
+                ) {
+                    Text(
+                        text = if (sessionStatus == AccountSessionStatus.NEEDS_VERIFICATION) "重新验证并刷新账号" else "刷新账号数据",
+                        color = if (canRefresh || state.busy) COUITheme.colorScheme.labelPrimary else COUITheme.colorScheme.labelPrimary.copy(alpha = 0.55f),
+                        style = COUITheme.textStyles.bodyM,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = when {
+                            state.busy -> "正在与红果云端同步数据…"
+                            signedIn -> "更新观看历史、收藏、点赞和预约"
+                            sessionStatus == AccountSessionStatus.NEEDS_VERIFICATION -> "恢复网络后可重新验证账号并刷新数据"
+                            else -> "登录红果账号后可手动刷新"
+                        },
+                        color = COUITheme.colorScheme.labelSecondary,
+                        style = COUITheme.textStyles.bodyXS,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
 
-        // 4. Data Isolation & Privacy Card
-        Card(
-            cornerRadius = 18.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = COUIIcons.Ok,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .padding(top = 1.dp)
-                        .size(16.dp),
-                    tint = COUITheme.colorScheme.success,
-                )
-                Text(
-                    text = "登录后自动合并收藏和观看历史。开启同步后只上传新的观看进度。登录信息加密保存在本机。",
-                    color = COUITheme.colorScheme.labelSecondary,
-                    style = COUITheme.textStyles.bodyXS,
+        SettingsGroup(title = "账号管理") {
+            item {
+                ArrowPreference(
+                    title = if (signedIn) "我的账号" else "登录与连接方式",
+                    // COUI ArrowPreference 的 summary 是纯 String，没有 maxLines 参数：
+                    // 文案缩到一行内（原 12 字会折成两行），单行由短文案保证。
+                    summary = if (signedIn) "收藏 · 点赞 · 预约" else "验证码 · 扫码登录",
+                    startAction = {
+                        Icon(COUIIcons.Contacts, null, Modifier.size(24.dp), tint = COUITheme.colorScheme.primary)
+                    },
+                    onClick = onOpenAccount,
+                    modifier = Modifier.testTag("account_settings_open_account"),
                 )
             }
+
+            if (hasSavedSession || localResetRequired) {
+                item {
+                    ArrowPreference(
+                        title = when {
+                            localResetRequired -> "清除本机保存的登录态"
+                            sessionStatus == AccountSessionStatus.WEBSITE_ONLY -> "退出已保存的官网登录"
+                            else -> "退出红果账号"
+                        },
+                        summary = "停止同步，保留未登录记录",
+                        titleColor = BasicComponentDefaults.titleColor(color = COUITheme.colorScheme.primaryText),
+                        startAction = {
+                            Icon(AppIcons.Logout, null, Modifier.size(24.dp), tint = COUITheme.colorScheme.primaryText)
+                        },
+                        onClick = { logoutRequested = true },
+                        enabled = !state.busy,
+                        modifier = Modifier.testTag("account_settings_logout"),
+                    )
+                }
+            }
         }
-    }
+
+        SettingsFooter(summary = stringResource(R.string.settings_account_privacy))
     }
 
     AccountConfirmationDialogs(
@@ -483,7 +418,6 @@ private fun AccountSettingsIdentityCard(
     onRetryWebsite: () -> Unit,
     onVerifySaved: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(22.dp)
     val status = state.sessionStatus
     val avatarUrl = if (status == AccountSessionStatus.WEBSITE_ONLY) state.websiteProfile?.avatarUrl else state.profile?.avatarUrl
     val displayTitle = when (status) {
@@ -506,15 +440,8 @@ private fun AccountSettingsIdentityCard(
         else -> null
     }
 
-    // 与“我的”账号卡同款品牌渐变卡：渐变只走 COUI 槽位（cardBackground → container4），
-    // COUI Card 没有渐变背景槽位，所以保留自定义 Box，描边已去掉。
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 16.dp)
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(COUITheme.colorScheme.cardBackground, COUITheme.colorScheme.container4)))
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)
             .testTag("account_settings_identity"),
     ) {
         Column(Modifier.fillMaxWidth()) {
@@ -591,36 +518,19 @@ private fun AccountSettingsIdentityCard(
                 // 行间分隔线，这里保留一条 1dp 细线（foundation Box，非
                 // HorizontalDivider）。
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(COUITheme.colorScheme.divider))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 11.dp),
-                ) {
-                    AccountQuickStat(
-                        value = historyCount.toString(),
-                        label = "观看历史",
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenHistory,
-                    )
-                    AccountQuickStat(
-                        value = favoriteCount.toString(),
-                        label = "收藏",
-                        valueColor = COUITheme.colorScheme.primaryText,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onOpenSection(AccountSection.FAVORITES) },
-                    )
-                    AccountQuickStat(
-                        value = state.likes.size.toString(),
-                        label = "点赞",
-                        modifier = Modifier.weight(1f),
-                        onClick = { onOpenSection(AccountSection.LIKES) },
-                    )
-                    AccountQuickStat(
-                        value = state.reservations.size.toString(),
-                        label = "预约",
-                        modifier = Modifier.weight(1f),
-                        onClick = { onOpenSection(AccountSection.RESERVATIONS) },
-                    )
+                AccountStatGrid(
+                    count = 4,
+                    minCellWidth = 70.dp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 11.dp),
+                ) { index, cell ->
+                    when (index) {
+                        0 -> AccountQuickStat(historyCount.toString(), "观看历史", cell, onClick = onOpenHistory)
+                        1 -> AccountQuickStat(favoriteCount.toString(), "收藏", cell, valueColor = COUITheme.colorScheme.primaryText) {
+                            onOpenSection(AccountSection.FAVORITES)
+                        }
+                        2 -> AccountQuickStat(state.likes.size.toString(), "点赞", cell) { onOpenSection(AccountSection.LIKES) }
+                        3 -> AccountQuickStat(state.reservations.size.toString(), "预约", cell) { onOpenSection(AccountSection.RESERVATIONS) }
+                    }
                 }
             } else if (status == AccountSessionStatus.WEBSITE_ONLY || status == AccountSessionStatus.NEEDS_VERIFICATION) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(COUITheme.colorScheme.divider))

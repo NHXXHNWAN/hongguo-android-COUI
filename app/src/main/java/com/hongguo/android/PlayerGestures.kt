@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -311,7 +312,7 @@ internal fun PlayerGestureHud(
     val label = if (kind == LandscapeGestureKind.BRIGHTNESS) "亮度" else "音量"
     Column(
         modifier = modifier
-            .clip(PlayerControlShape)
+            .clip(CircleShape)
             .background(PlayerPanelColor.copy(alpha = .92f))
             .padding(horizontal = 18.dp, vertical = 12.dp)
             .testTag("player_gesture_hud")

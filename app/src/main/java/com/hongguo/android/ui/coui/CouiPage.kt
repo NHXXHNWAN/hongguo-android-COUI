@@ -3,7 +3,6 @@
 package com.hongguo.android.ui.coui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -28,7 +26,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -37,8 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.FabPosition
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.Scaffold
 import io.github.suqi8.coui.kmp.basic.ScrollBehavior
 import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
@@ -49,20 +45,12 @@ import io.github.suqi8.coui.kmp.basic.TopAppBar
 import io.github.suqi8.coui.kmp.basic.TopAppBarDefaults
 import io.github.suqi8.coui.kmp.basic.TopAppBarSearchState
 import io.github.suqi8.coui.kmp.basic.VerticalScrollBar
-import io.github.suqi8.coui.kmp.basic.glowScrollOffsetPx
 import io.github.suqi8.coui.kmp.basic.rememberScrollBarAdapter
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
-import io.github.suqi8.coui.kmp.blur.TopAppBarGlow
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Back
 import io.github.suqi8.coui.kmp.interfaces.ExperimentalScrollBarApi
-import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.overScrollVertical
-import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
-import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 
 /**
  * COUI 页面脚手架。照抄 `.claude/skills/coui-app/references/scaffold.md`
@@ -78,12 +66,6 @@ import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
  * 的调用者（见 README“移植状态”）；活的页面骨架是 [CouiScreenHost]。
  * 这里保留模板是为了以后把设置类页面迁到 CouiPage。
  */
-
-/** List effects; the page scaffold connects its content to the top bar. */
-fun Modifier.couiPageScroll(): Modifier = this
-    .scrollEndHaptic()
-    .overScrollVertical()
-    .fillMaxHeight()
 
 /** 窗口是否够宽、该用固定的小顶栏：840dp，或横屏时 600dp。 */
 @Composable
@@ -228,12 +210,10 @@ fun CouiPage(
         snackbarHostState = snackbarHostState,
     ) { scope ->
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(
+            CouiLazyColumn(
                 state = listState,
-                modifier = Modifier.couiPageScroll(),
+                modifier = Modifier.fillMaxHeight(),
                 contentPadding = scope.contentPadding,
-                // COUI 列表用 SpringOverScroller 甩动，比 Compose 默认的样条更长。
-                flingBehavior = rememberCOUIFlingBehavior(),
             ) {
                 content()
                 item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
@@ -263,40 +243,19 @@ fun CouiPageTopBar(
     searchState: TopAppBarSearchState? = null,
     bottomContent: @Composable () -> Unit = {},
 ) {
-    val colors = COUITheme.colorScheme
-    val barColor = if (backdrop != null) Color.Transparent else colors.backgroundWithCard
-    val glow: (@Composable BoxScope.() -> Unit)? = if (backdrop != null) {
-        {
-            TopAppBarGlow(
-                backdrop = backdrop,
-                scrollOffsetPx = scrollBehavior.glowScrollOffsetPx(),
-                isDark = colors.isDark,
-                baseColor = colors.backgroundWithCard,
-                enabled = true,
-            )
-        }
-    } else {
-        null
-    }
+    val barColor = topBarColor(backdrop)
+    val glow = topBarGlow(scrollBehavior, backdrop)
     val navigationIcon: @Composable () -> Unit = {
-        if (onBack != null) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = COUIIcons.Back,
-                    contentDescription = null,
-                    tint = colors.labelPrimary,
-                )
-            }
-        }
+        if (onBack != null) CouiBackButton(onClick = onBack, modifier = Modifier.testTag("coui_back"))
     }
-    if (style == CouiTopBarStyle.Small || (wide && style == CouiTopBarStyle.Large)) {
+    if (style == CouiTopBarStyle.Small || (wide && searchState == null && style == CouiTopBarStyle.Large)) {
         SmallTopAppBar(
             title = title,
             modifier = modifier,
             subtitle = subtitle,
             color = barColor,
-            scrollBehavior = scrollBehavior,
             glow = glow,
+            scrollBehavior = scrollBehavior,
             navigationIcon = navigationIcon,
             actions = actions,
             bottomContent = bottomContent,
@@ -304,17 +263,30 @@ fun CouiPageTopBar(
     } else {
         // 设置主页顶栏保持默认的标题变形，收起时小标题仍固定在栏里。
         val home = style == CouiTopBarStyle.SettingsHome
+        val section = style == CouiTopBarStyle.Section
         TopAppBar(
             title = title,
             modifier = modifier,
             subtitle = subtitle,
             color = barColor,
-            scrollBehavior = scrollBehavior,
-            expandedHeight = if (home) 116.dp else TopAppBarDefaults.ExpandedHeight,
-            largeTitleFontSize = if (home) 40.sp else TopAppBarDefaults.largeTitleFontSize(),
-            titlePadding = if (home) 24.dp else Dp.Unspecified,
-            largeTitleBottomMargin = if (home) 18.dp else Dp.Unspecified,
             glow = glow,
+            scrollBehavior = scrollBehavior,
+            expandedHeight = when {
+                section -> if (wide) 64.dp else 88.dp
+                home -> 116.dp
+                else -> TopAppBarDefaults.ExpandedHeight
+            },
+            largeTitleFontSize = when {
+                section -> if (wide) 24.sp else 32.sp
+                home -> 40.sp
+                else -> TopAppBarDefaults.largeTitleFontSize()
+            },
+            titlePadding = when {
+                section -> 16.dp
+                home -> 24.dp
+                else -> Dp.Unspecified
+            },
+            largeTitleBottomMargin = if (section) 10.dp else if (home) 18.dp else Dp.Unspecified,
             navigationIcon = navigationIcon,
             actions = actions,
             searchState = searchState,

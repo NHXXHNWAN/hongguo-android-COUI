@@ -1,5 +1,6 @@
 package com.hongguo.android
 
+import com.hongguo.android.ui.coui.CouiBackButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -27,9 +28,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -47,7 +47,6 @@ import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Back
 import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.icon.extended.Recent
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
@@ -56,6 +55,8 @@ import io.github.suqi8.coui.kmp.overlay.OverlayListPopup
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.layout.onSizeChanged
@@ -87,11 +88,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -117,6 +120,7 @@ internal fun AccountScreen(
     accountPageVisit: Long = 0,
     latestHistory: LibraryEntry? = null,
     historyCount: Int = 0,
+    startup: Boolean = false,
 ) {
     val state by accountModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -128,6 +132,8 @@ internal fun AccountScreen(
     var removeTarget by remember(ownerKey, state.profile?.id, sessionStatus) { mutableStateOf<LibraryEntry?>(null) }
     var diagnosticCopied by remember(state.loginDiagnostic) { mutableStateOf(false) }
     var localResetRequired by rememberSaveable { mutableStateOf(false) }
+    // Keep the phone draft across lazy item disposal and layout changes, outside saved instance state.
+    var phoneDraft by remember(accountPageVisit, sessionStatus) { mutableStateOf(TextFieldValue()) }
 
     LaunchedEffect(ownerKey, sessionStatus) {
         if (ownerKey != null && sessionStatus == AccountSessionStatus.LOGGED_IN && !state.busy) accountModel.refresh()
@@ -163,7 +169,7 @@ internal fun AccountScreen(
     }
     val identityList = key(accountPageVisit, state.profile?.id) { rememberLazyListState() }
     val listState = if (wide) identityList else portraitList
-    val statusTop = if (wide) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val heroCollapsePx = with(LocalDensity.current) { 116.dp.roundToPx() }
     val heroUnderBar by remember(listState, heroCollapsePx) {
         derivedStateOf {
@@ -218,11 +224,9 @@ internal fun AccountScreen(
             item(key = "account_settings_group") {
                 PreferenceCategory(title = "账号")
                 Card(
-                    cornerRadius = 22.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp)
-                        .border(1.dp, COUITheme.colorScheme.divider, RoundedCornerShape(22.dp)),
+                        .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
                 ) {
                     CardListGroup {
                         item {
@@ -296,11 +300,9 @@ internal fun AccountScreen(
             // + 两个 Button）。
             item(key = "account_website_only_card") {
                 Card(
-                    cornerRadius = 22.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, top = 10.dp)
-                        .border(1.dp, COUITheme.colorScheme.divider, RoundedCornerShape(22.dp))
                         .testTag("account_website_only"),
                 ) {
                     CardListGroup {
@@ -378,11 +380,9 @@ internal fun AccountScreen(
             if (sessionStatus == AccountSessionStatus.NEEDS_VERIFICATION || localResetRequired) {
                 item(key = "account_recovery") {
                     Card(
-                        cornerRadius = 22.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 10.dp)
-                            .border(1.dp, COUITheme.colorScheme.containerSolid, RoundedCornerShape(22.dp)),
+                            .padding(start = 16.dp, end = 16.dp, top = 10.dp),
                     ) {
                         CardListGroup {
                             item {
@@ -436,11 +436,9 @@ internal fun AccountScreen(
             if (sessionStatus == AccountSessionStatus.RESTORING) {
                 item(key = "account_restoring") {
                     Card(
-                        cornerRadius = 22.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 12.dp)
-                            .border(1.dp, COUITheme.colorScheme.divider, RoundedCornerShape(22.dp)),
+                            .padding(start = 16.dp, end = 16.dp, top = 12.dp),
                     ) {
                         CardListGroup {
                             item {
@@ -459,7 +457,7 @@ internal fun AccountScreen(
             } else {
                 item(key = "login_methods") {
                     Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-                        AccountLoginMethods(state, accountModel)
+                        AccountLoginMethods(state, accountModel, phoneDraft) { phoneDraft = it }
                     }
                 }
             }
@@ -475,7 +473,7 @@ internal fun AccountScreen(
         CompositionLocalProvider(LocalPopupMaterialBlur provides popupBlur) {
             AccountCinemaTopBar(
                 statusTop = statusTop,
-                overHero = heroUnderBar,
+                overHero = !wide && heroUnderBar,
                 signedIn = signedIn,
                 busy = state.busy,
                 onBack = { accountModel.cancelLogin(); onBack() },
@@ -484,14 +482,14 @@ internal fun AccountScreen(
                 onLogout = { logoutRequested = true },
                 modifier = Modifier.onSizeChanged { titleHeight = with(density) { it.height.toDp() } },
                 backdrop = backdrop,
+                startup = startup,
             )
         }
     }
-    Row(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard)
-        .then(if (wide) Modifier.statusBarsPadding() else Modifier)) {
+    Row(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard)) {
         if (wide) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                LazyColumn(
+                CouiLazyColumn(
                     state = identityList,
                     modifier = Modifier.fillMaxSize().then(recordedPane).testTag("account_wide_identity"),
                     contentPadding = PaddingValues(top = titleHeight),
@@ -501,10 +499,10 @@ internal fun AccountScreen(
             Box(Modifier.width(1.dp).fillMaxHeight().background(COUITheme.colorScheme.divider))
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            LazyColumn(
+            CouiLazyColumn(
                 state = if (wide) rightList else portraitList,
                 modifier = Modifier.fillMaxSize().then(if (wide) Modifier else recordedPane).testTag("account_screen"),
-                contentPadding = PaddingValues(top = if (wide) 0.dp else titleHeight, bottom = 28.dp),
+                contentPadding = PaddingValues(top = if (wide) statusTop else titleHeight, bottom = 28.dp),
             ) {
                 if (!wide) identityItems()
                 contentItems()
@@ -544,6 +542,7 @@ private fun AccountCinemaTopBar(
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
     backdrop: LayerBackdrop? = null,
+    startup: Boolean = false,
 ) {
     val glowOffset = with(LocalDensity.current) { 30.dp.toPx() }
     val barBg by animateColorAsState(if (overHero) COUITheme.colorScheme.primary else COUITheme.colorScheme.backgroundWithCard, tween(200), label = "account_bar_bg")
@@ -572,27 +571,31 @@ private fun AccountCinemaTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(buttonBg)
-                    .border(1.dp, buttonBorder, CircleShape)
-                    .clickable(role = Role.Button, onClick = onBack)
-                    .semantics { contentDescription = "返回" }
-                    .testTag("account_back"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(COUIIcons.Back, null, modifier = Modifier.size(20.dp), tint = titleColor)
+            if (!startup) {
+                CouiBackButton(
+                    onClick = onBack,
+                    modifier = Modifier.testTag("account_back"),
+                    tint = titleColor,
+                    iconBackground = if (overHero) buttonBg else Color.Transparent,
+                )
             }
             Text(
-                text = "我的账号",
+                text = if (startup) stringResource(R.string.startup_login_title) else "我的账号",
                 color = titleColor,
                 style = COUITheme.textStyles.headlineS,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
-            if (signedIn) {
+            if (startup) {
+                TextButton(
+                    text = stringResource(R.string.startup_login_skip),
+                    onClick = onBack,
+                    minHeight = 48.dp,
+                    colors = ButtonDefaults.textButtonColorsBorderless(textColor = titleColor),
+                    materialBackdrop = false,
+                    modifier = Modifier.testTag("startup_login_skip"),
+                )
+            } else if (signedIn) {
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -804,7 +807,10 @@ private fun AccountSignedInHero(
 
             if (stats != null) {
                 val statsShape = RoundedCornerShape(16.dp)
-                Row(
+                val items = listOf("关注" to stats.follows, "粉丝" to stats.fans, "获赞" to stats.likes)
+                AccountStatGrid(
+                    count = items.size,
+                    minCellWidth = 82.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(statsShape)
@@ -812,31 +818,21 @@ private fun AccountSignedInHero(
                         .border(1.dp, COUITheme.colorScheme.labelOnColor.copy(alpha = 0.22f), statsShape)
                         .padding(vertical = 11.dp)
                         .testTag("account_stats"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val items = listOf("关注" to stats.follows, "粉丝" to stats.fans, "获赞" to stats.likes)
-                    items.forEachIndexed { index, (label, value) ->
-                        if (index > 0) {
-                            Box(
-                                Modifier
-                                    .width(1.dp)
-                                    .height(22.dp)
-                                    .background(COUITheme.colorScheme.labelOnColor.copy(alpha = 0.22f)),
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = value?.toString() ?: "–",
-                                color = COUITheme.colorScheme.labelOnColor,
-                                style = COUITheme.textStyles.headlineXS,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(label, color = COUITheme.colorScheme.labelOnColor.copy(alpha = 0.84f), style = COUITheme.textStyles.description)
-                        }
+                ) { index, cell ->
+                    val (label, value) = items[index]
+                    Column(
+                        modifier = cell.padding(horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = value?.toString() ?: "–",
+                            color = COUITheme.colorScheme.labelOnColor,
+                            style = COUITheme.textStyles.headlineXS,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(label, color = COUITheme.colorScheme.labelOnColor.copy(alpha = 0.84f), style = COUITheme.textStyles.description)
                     }
                 }
             }
@@ -911,10 +907,8 @@ private fun AccountHistorySpotlightCard(
 ) {
     val colors = COUITheme.colorScheme
     Card(
-        cornerRadius = 20.dp,
         modifier = modifier
-            .fillMaxWidth()
-            .border(1.dp, colors.divider, RoundedCornerShape(20.dp)),
+            .fillMaxWidth(),
     ) {
         CardListGroup {
             item {
@@ -929,11 +923,9 @@ private fun AccountHistorySpotlightCard(
                         startAction = {
                             Cover(
                                 url = latest.card.cover,
-                                title = latest.card.title,
                                 modifier = Modifier
                                     .width(48.dp)
-                                    .aspectRatio(DramaPosterRatio)
-                                    .clip(RoundedCornerShape(10.dp)),
+                                    .aspectRatio(DramaPosterRatio),
                             )
                         },
                         endActions = {
@@ -986,10 +978,8 @@ private fun AccountTopNoticeCard(
     modifier: Modifier = Modifier,
 ) {
     Card(
-        cornerRadius = 22.dp,
         modifier = modifier
-            .fillMaxWidth()
-            .border(1.dp, COUITheme.colorScheme.divider, RoundedCornerShape(22.dp)),
+            .fillMaxWidth(),
     ) {
         CardListGroup {
             message?.let { text ->

@@ -48,20 +48,22 @@ class StartupUpdateCheckTest {
 
     private fun provider(
         preferences: SharedPreferences,
+        canInstallOfficialUpdates: Boolean = true,
         check: suspend (UpdateSource, (UpdateSource) -> Unit) -> AppUpdate,
     ): ViewModelProvider {
         val store = ViewModelStore().also(stores::add)
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                UpdateViewModel(TestApplication(), preferences, check, installedVersion, 36) as T
+                UpdateViewModel(TestApplication(), preferences, check, installedVersion, 36,
+                    canInstallOfficialUpdates = canInstallOfficialUpdates) as T
         }
         return ViewModelProvider(store, factory)
     }
 
     private fun model(preferences: SharedPreferences = MemoryPreferences(),
                       check: suspend (UpdateSource, (UpdateSource) -> Unit) -> AppUpdate): UpdateViewModel =
-        provider(preferences, check)[UpdateViewModel::class.java]
+        provider(preferences, check = check)[UpdateViewModel::class.java]
 
     @Test fun everyColdStartCanFindAReleasePublishedAfterAnEarlierCheckOnTheSameDay() = runTest {
         val preferences = MemoryPreferences()
@@ -78,6 +80,24 @@ class StartupUpdateCheckTest {
         assertEquals(2, calls)
         assertTrue(nextColdStart.state.value.visible)
         assertEquals(12L, nextColdStart.state.value.update!!.versionCode)
+    }
+
+    @Test fun anIndependentPreviewCanReadNewerOfficialReleasesButCannotOfferInstallation() = runTest {
+        val release = update()
+        val previewProvider = provider(MemoryPreferences(), canInstallOfficialUpdates = false) { _, _ -> release }
+        val preview = previewProvider[UpdateViewModel::class.java]
+        runCurrent()
+        assertEquals(release, preview.state.value.publishedRelease)
+        assertNull(preview.state.value.update)
+        assertFalse(preview.state.value.visible)
+
+        preview.checkForUpdates()
+        runCurrent()
+        assertTrue(preview.state.value.visible)
+        assertEquals(release, preview.state.value.publishedRelease)
+        assertNull(preview.state.value.update)
+        preview.downloadUpdate()
+        assertFalse(preview.state.value.downloading)
     }
 
     @Test fun aRetainedModelAndForegroundCallbacksDoNotRepeatTheStartupRequest() = runTest {

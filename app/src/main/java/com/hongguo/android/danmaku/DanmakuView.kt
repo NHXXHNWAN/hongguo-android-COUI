@@ -19,7 +19,7 @@ import com.hongguo.android.R
  * Lightweight rolling-comment overlay. The playback position is the clock: a comment enters
  * from the right edge when playback crosses its anchor and drifts left at a fixed speed, so
  * pausing, seeking and playback-speed changes need no extra handling. Comments are assigned
- * to the first track whose previous comment has fully entered; when every track is busy the
+ * to the first track with enough space for their actual position; when every track is busy the
  * comment is dropped, matching common danmaku behavior.
  */
 internal class DanmakuView(
@@ -44,11 +44,11 @@ internal class DanmakuView(
         val text: String,
         val runs: List<Run>,
         val textWidth: Float,
-        val width: Float,
+        override val width: Float,
         val badge: String?,
-        val track: Int,
-        val anchorMs: Long,
-    )
+        override val track: Int,
+        override val anchorMs: Long,
+    ) : DanmakuTrackItem
 
     private val active = ArrayList<Active>()
     var loader: DanmakuLoader? = null
@@ -306,9 +306,7 @@ internal class DanmakuView(
             }
         }.sortedByDescending { x(it, position) }
         for (item in resumed) {
-            val track = (0 until tracks).firstOrNull { candidate ->
-                active.none { it.track == candidate && overlaps(it, item, position) }
-            }
+            val track = findTrack(item.anchorMs, item.width)
             if (track != null) active.add(item.copy(track = track))
         }
         lastEmit = position
@@ -410,9 +408,7 @@ internal class DanmakuView(
                 else item.copy(anchorMs = position - (progress * currentCrossMs).toLong())
             }.sortedByDescending { x(it, position) }
             for (item in resumed) {
-                val track = (0 until tracks).firstOrNull { candidate ->
-                    active.none { it.track == candidate && overlaps(it, item, position) }
-                }
+                val track = findTrack(item.anchorMs, item.width)
                 if (track != null) active.add(item.copy(track = track))
             }
             lastEmit = position
@@ -421,12 +417,8 @@ internal class DanmakuView(
         invalidate()
     }
 
-    /** Two comments collide on a track when their text boxes (plus a gap) intersect. */
-    private fun overlaps(first: Active, second: Active, position: Long): Boolean {
-        val firstLeft = x(first, position)
-        val secondLeft = x(second, position)
-        return firstLeft < secondLeft + second.width + gapPx && secondLeft < firstLeft + first.width + gapPx
-    }
+    private fun findTrack(anchorMs: Long, itemWidth: Float, startTrack: Int = 0): Int? =
+        findDanmakuTrack(active, anchorMs, itemWidth, tracks, startTrack, pxPerMs, gapPx)
 
     private val frame = object : Runnable {
         override fun run() {
@@ -450,7 +442,7 @@ internal class DanmakuView(
             dirty = true
         }
         if (position > lastEmit) {
-            for (comment in loader.between(lastEmit, position)) emit(comment, position)
+            for (comment in loader.between(lastEmit, position)) emit(comment)
             lastEmit = position
             dirty = true
         }
@@ -459,7 +451,6 @@ internal class DanmakuView(
             lastPumpAt = now
             needMore(position)
         }
-        val widthF = width.toFloat()
         if (active.removeAll { x(it, position) + it.width < 0 }) dirty = true
         if (dirty) {
             dirty = false
@@ -467,40 +458,18 @@ internal class DanmakuView(
         }
     }
 
-    private fun emit(comment: Danmaku, position: Long) {
+    private fun emit(comment: Danmaku) {
         if (pxPerMs <= 0f) return
         if (blocked(comment.text)) return
         // Expand emoji codes once here: measure and draw must see the same runs.
         val text = DanmakuEmoji.display(comment.text)
         val (runs, textWidth) = buildRuns(comment.text)
         val badge = DanmakuBadge.label(comment.diggCount)
-        val widthF = width.toFloat()
-        // Round-robin instead of always top-down: with a sparse feed the comments then spread over
-        // the whole coverage band, so 1/4 really looks like a quarter of the picture in use.
-        for (offset in 0 until tracks) {
-            val track = (nextTrack + offset) % tracks
-            // The newest comment on this track is the one furthest right, not the one added last:
-            // a rotation re-seats comments in on-screen order, so insertion order stops matching age
-            // and the leftmost comment would let a new one start too early, on top of the previous.
-            val newest = active.filter { it.track == track }.maxByOrNull { x(it, position) }
-            if (newest == null || x(newest, position) + newest.width < widthF - gapPx) {
-                active.add(
-                    Active(
-                        danmaku = comment,
-                        text = text,
-                        runs = runs,
-                        textWidth = textWidth,
-                        width = textWidth + badgeWidth(badge),
-                        badge = badge,
-                        track = track,
-                        anchorMs = comment.offsetMs,
-                    ),
-                )
-                nextTrack = (track + 1) % tracks
-                return
-            }
-        }
-        // Every track is busy; drop the comment rather than overlapping.
+        val itemWidth = textWidth + badgeWidth(badge)
+        // Rotate through the lanes so sparse comments still use the whole coverage band.
+        val track = findTrack(comment.offsetMs, itemWidth, nextTrack) ?: return
+        active.add(Active(comment, text, runs, textWidth, itemWidth, badge, track, comment.offsetMs))
+        nextTrack = (track + 1) % tracks
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -592,7 +561,7 @@ internal class DanmakuView(
         canvas.restore()
     }
 
-    private fun badgeWidth(badge: String?): Float = if (badge == null) 0f else badgeMetrics(badge).width
+    private fun badgeWidth(badge: String?): Float = if (badge == null) 0f else badgeDim(BADGE_GAP) + badgeMetrics(badge).width
     /**
      * 黑边 pass. Emoji are color bitmaps: a stroke paint outlines glyph shapes, but Skia blits the
      * whole bitmap regardless of the style, so stroking the same text would paint the emoji twice

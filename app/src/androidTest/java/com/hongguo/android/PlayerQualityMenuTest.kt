@@ -20,7 +20,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PlayerQualityMenuTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0) val startup = startupLoginCompletedRule()
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun qualityChoicesInPortraitAndAutoRecoveryActionInLandscape() {
         val detail = DramaDetail("quality-fixture", "清晰度测试", "", "", listOf(Episode("1", 1, "第一集")))

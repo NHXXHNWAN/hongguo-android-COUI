@@ -16,7 +16,8 @@ import org.junit.runner.RunWith
 /** Live list sources and draft/applied filtering must agree with displayed content. */
 @RunWith(AndroidJUnit4::class)
 class DiscoveryFlowTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0) val startup = startupLoginCompletedRule()
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun recommendationsAndCategoryFiltersUseLiveData() {
         lateinit var model: HongguoViewModel

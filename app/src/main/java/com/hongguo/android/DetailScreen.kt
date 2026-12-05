@@ -1,5 +1,6 @@
 package com.hongguo.android
 
+import com.hongguo.android.ui.coui.CouiBackButton
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -27,7 +28,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyColumn
+import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -73,18 +74,13 @@ import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Icon
-import androidx.compose.runtime.CompositionLocalProvider
-import com.hongguo.android.ui.coui.LocalPageBackdrop
-import com.hongguo.android.ui.coui.panelBlur
 import com.hongguo.android.ui.coui.rememberPageBackdrop
-import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Back
 import io.github.suqi8.coui.kmp.icon.extended.Close
 import io.github.suqi8.coui.kmp.icon.extended.Favorites
 import io.github.suqi8.coui.kmp.icon.extended.Image
@@ -180,7 +176,7 @@ private fun CinemaDetailContent(
     val infoPane: @Composable () -> Unit = {
         val backdrop = rememberPageBackdrop()
         Box(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard)) {
-            LazyColumn(
+            CouiLazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
@@ -254,7 +250,7 @@ private fun CinemaDetailContent(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.Top,
                         ) {
-                            val posterShape = RoundedCornerShape(14.dp)
+                            val posterShape = DramaPosterShape
                             Box(
                                 modifier = Modifier
                                     .width(posterWidth)
@@ -416,20 +412,15 @@ private fun CinemaDetailContent(
                 }
             }
 
-            // The lit circle samples the scrolling pane; the 48dp click target stays above it.
-            CompositionLocalProvider(LocalPageBackdrop provides backdrop) {
-                val blur = panelBlur(MaterialBlurDefaults::bottomSheet)
-                Box(Modifier.align(Alignment.TopStart)
-                    .then(if (wide) Modifier else Modifier.statusBarsPadding())
-                    .padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(36.dp).clip(CircleShape)
-                        .then(blur?.backgroundModifier ?: Modifier)
-                        .background(Color.Black.copy(alpha = if (blur == null) .52f else .24f)))
-                    IconButton(onClick = model::closeDetail, modifier = Modifier.size(48.dp).testTag("detail_back")) {
-                        Icon(COUIIcons.Back, contentDescription = "返回", modifier = Modifier.size(22.dp),
-                            tint = COUITheme.colorScheme.labelOnColor)
-                    }
-                }
+            Box(Modifier.align(Alignment.TopStart)
+                .then(if (wide) Modifier else Modifier.statusBarsPadding())
+                .padding(horizontal = 10.dp, vertical = 6.dp)) {
+                CouiBackButton(
+                    onClick = model::closeDetail,
+                    modifier = Modifier.testTag("detail_back"),
+                    tint = COUITheme.colorScheme.labelOnColor,
+                    iconBackground = Color.Black.copy(alpha = 0.52f),
+                )
             }
 
             // Keep light status-bar icons while the blurred backdrop is visibly behind the transparent bar
@@ -441,7 +432,7 @@ private fun CinemaDetailContent(
         Row(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard).testTag(rootTag).statusBarsPadding()) {
             Box(Modifier.weight(1f).fillMaxHeight()) { infoPane() }
             Box(Modifier.width(1.dp).fillMaxHeight().background(COUITheme.colorScheme.divider))
-            LazyColumn(
+            CouiLazyColumn(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 state = wideEpisodeList,
                 contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
@@ -522,7 +513,6 @@ private fun DetailActions(
             onClick = model::openPlayer,
             enabled = detail != null && detail.episodes.isNotEmpty(),
             colors = ButtonDefaults.buttonColorsPrimary(color = COUITheme.colorScheme.primary, contentColor = COUITheme.colorScheme.onPrimary),
-            cornerRadius = 14.dp,
             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("open_player"),
         ) {
             Icon(COUIIcons.Play, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -552,7 +542,7 @@ private fun DetailActions(
         Surface(
             onClick = { model.toggleFavorite(card) },
             enabled = !busy,
-            shape = RoundedCornerShape(14.dp),
+            shape = CircleShape,
             color = if (favorite) COUITheme.colorScheme.containerRed else COUITheme.colorScheme.cardBackground,
             border = BorderStroke(1.dp, COUITheme.colorScheme.divider),
             modifier = Modifier
@@ -714,7 +704,7 @@ private fun LazyListScope.detailEpisodes(
                 val selected = episodePosition == index
                 Surface(
                     onClick = { onPlay(index) },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = CircleShape,
                     color = if (selected) COUITheme.colorScheme.primary else COUITheme.colorScheme.container4,
                     modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("episode_$index"),
                 ) {
@@ -769,7 +759,7 @@ private fun DetailPosterLightbox(url: String, title: String, onDismiss: () -> Un
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
-                        .clip(RoundedCornerShape(16.dp)),
+                        .clip(DramaPosterShape),
                 )
                 Text(text = "完整海报 · 点击任意位置关闭",
                     style = COUITheme.textStyles.bodyXS,

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.hongguo.account.ReservationResult
 import org.junit.Assert.assertNull
@@ -23,8 +24,14 @@ class ReservationResultUiTest(private val style: AppThemeStyle) {
         val detail = mutableStateOf(true)
         compose.setContent {
             HongguoTheme(style, applyToWindow = false) {
-                Text(if (detail.value) "详情" else "首页")
-                ReservationResultDialog(result.value) { result.value = null }
+                AppOverlayHost {
+                    if (detail.value) {
+                        io.github.suqi8.coui.kmp.basic.Scaffold { Text("详情") }
+                    } else {
+                        Text("首页")
+                    }
+                    ReservationResultDialog(result.value) { result.value = null }
+                }
             }
         }
         compose.runOnIdle {
@@ -34,7 +41,7 @@ class ReservationResultUiTest(private val style: AppThemeStyle) {
             .assertTextContains("101144", substring = true).assertTextContains("待上线作品", substring = true)
         compose.runOnIdle { detail.value = false }
         compose.onNodeWithTag("reservation_result_message").assertIsDisplayed().assertTextContains("未写入账号", substring = true)
-        compose.onNodeWithTag("reservation_result_dismiss").performClick()
+        compose.onNodeWithText("知道了").performClick()
         compose.onNodeWithTag("reservation_result").assertDoesNotExist()
         compose.runOnIdle { assertNull(result.value) }
     }

@@ -10,5 +10,6 @@ package com.hongguo.android.ui.coui
 enum class CouiTopBarStyle {
     Large,
     Small,
+    Section,
     SettingsHome,
 }

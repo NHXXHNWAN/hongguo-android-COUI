@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Scaffold
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.basic.SnackbarHost
@@ -16,9 +17,11 @@ import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.SnackbarDuration
 import io.github.suqi8.coui.kmp.basic.SnackbarResult
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -48,6 +51,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -55,7 +60,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hongguo.account.AccountSessionStatus
 import com.hongguo.account.AccountViewModel
-import com.hongguo.android.ui.coui.LocalCouiBlurEnabled
 import com.hongguo.android.ui.coui.LocalPublishNavBackdrop
 import com.hongguo.android.ui.coui.rememberMaterialBackdropProvider
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
@@ -67,33 +71,53 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (TvMode.redirectFromPhoneIfNeeded(this)) return
         applyThemeWindow(storedThemePalette())
+        val startupPreferences = StartupLoginPreferences(this)
         setContent {
             val model: HongguoViewModel = viewModel()
             val state by model.state.collectAsStateWithLifecycle()
+            val accountModel: AccountViewModel = viewModel()
+            val accountState by accountModel.state.collectAsStateWithLifecycle()
+            var startupCompleted by remember { mutableStateOf(startupPreferences.completed) }
+            val startupRoute = startupLoginRoute(startupCompleted, accountState.sessionStatus, accountState.profile != null)
+            val completeStartup = {
+                startupPreferences.complete()
+                startupCompleted = true
+            }
+            LaunchedEffect(startupRoute, startupCompleted) {
+                if (startupRoute == StartupLoginRoute.HOME && !startupCompleted) completeStartup()
+            }
+            val showMain = startupRoute == StartupLoginRoute.HOME
+            val updateModel: UpdateViewModel = viewModel()
+            val updateState by updateModel.state.collectAsStateWithLifecycle()
+            // Software update is a full page; defer it rather than recreating a running player.
+            val showUpdate = showMain && !state.playerOpen && updateState.visible
+            val updateTransition = updateTransition(showUpdate, label = "software_update")
+            val updateCoversPage = showUpdate || updateTransition.currentState || updateTransition.isRunning
             val snackbar = remember { SnackbarHostState() }
             // The style picks each page's layout; the mode picks light or dark colors for it.
             val layout = state.themeStyle
             val dark = resolveDark(state.themeMode, layout, isSystemInDarkTheme())
             // 沉浸暗场's video feed stays dark in every mode, with its status bar and bottom bar.
-            val feedDark = layout == AppThemeStyle.IMMERSIVE && state.tab == AppTab.HOME && state.selectedCard == null
+            val feedDark = showMain && layout == AppThemeStyle.IMMERSIVE && state.tab == AppTab.HOME && state.selectedCard == null
             // A detail page's blurred header and the account page's cinema hero run behind the transparent status bar.
             var detailPictureUnderBar by remember(state.selectedCard?.id) { mutableStateOf(true) }
-            var accountHeroUnderBar by remember(state.tab, state.accountPageVisit) { mutableStateOf(true) }
-            val statusBarOverPicture = (state.selectedCard != null && !isWideLayout() && detailPictureUnderBar) ||
-                (state.selectedCard == null && state.tab == AppTab.ACCOUNT && accountHeroUnderBar)
+            var accountHeroUnderBar by remember(startupRoute, state.tab, state.accountPageVisit) { mutableStateOf(true) }
+            val statusBarOverPicture = updateCoversPage || (!isWideLayout() && when (startupRoute) {
+                StartupLoginRoute.LOADING -> false
+                StartupLoginRoute.LOGIN -> accountHeroUnderBar
+                StartupLoginRoute.HOME -> if (state.selectedCard != null) detailPictureUnderBar
+                    else state.tab == AppTab.ACCOUNT && accountHeroUnderBar
+            })
             // The player owns the system bars while open; the theme re-applies them when it closes.
-            HongguoTheme(layout, dark = dark, windowDark = dark || feedDark, statusBarOverPicture = statusBarOverPicture, applyToWindow = !state.playerOpen) {
+            HongguoTheme(layout, dark = dark, windowDark = dark || feedDark || updateCoversPage, statusBarOverPicture = statusBarOverPicture, applyToWindow = !state.playerOpen) {
                 CompositionLocalProvider(
                     LocalDetailPictureUnderBar provides { detailPictureUnderBar = it },
                     LocalAccountHeroUnderBar provides { accountHeroUnderBar = it },
                 ) {
                 val pageStates = rememberSaveableStateHolder()
-                val accountModel: AccountViewModel = viewModel()
-                val accountState by accountModel.state.collectAsStateWithLifecycle()
-                val updateModel: UpdateViewModel = viewModel()
-                val updateState by updateModel.state.collectAsStateWithLifecycle()
+                UpdateInstallLifecycle(updateState, updateModel, this@MainActivity, deferred = !showMain)
                 val signedIn = accountState.sessionStatus == AccountSessionStatus.LOGGED_IN
-                BackHandler(enabled = state.playerOpen || state.selectedCard != null || state.tab != AppTab.HOME) {
+                BackHandler(enabled = showMain && !updateCoversPage && (state.playerOpen || state.selectedCard != null || state.tab != AppTab.HOME)) {
                     when {
                         state.playerOpen -> model.closePlayer()
                         state.selectedCard != null -> model.closeDetail()
@@ -111,6 +135,33 @@ class MainActivity : ComponentActivity() {
                         else -> model.selectTab(AppTab.HOME)
                     }
                 }
+                // This host outlives page/player transitions, and draws global dialogs above app navigation.
+                AppOverlayHost {
+                if (!showMain) {
+                    if (startupRoute == StartupLoginRoute.LOGIN) {
+                        AccountScreen(
+                            accountModel = accountModel,
+                            onBack = completeStartup,
+                            onOpenLibrary = {},
+                            onOpenHistory = {},
+                            startup = true,
+                        )
+                    } else {
+                        Box(
+                            Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard),
+                            contentAlignment = Alignment.Center,
+                        ) { CircularProgressIndicator(size = 24.dp) }
+                    }
+                    return@AppOverlayHost
+                }
+                Box(Modifier.fillMaxSize().clipToBounds()) {
+                Box(if (updateCoversPage) Modifier.fillMaxSize().clearAndSetSemantics { hideFromAccessibility() }
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
+                    }
+                    else Modifier.fillMaxSize()) {
                 // The player rises over the detail page and fades away when closed.
                 AnimatedContent(targetState = state.playerOpen && state.detail != null, label = "player_transition",
                     transitionSpec = {
@@ -145,19 +196,16 @@ class MainActivity : ComponentActivity() {
                     Scaffold(
                         containerColor = COUITheme.colorScheme.backgroundWithCard,
                         // Snackbar's own Scaffold offset already includes the system navigation bar.
-                        snackbarHost = { SnackbarHost(snackbar, Modifier.testTag("app_snackbar")
+                        snackbarHost = { if (!updateCoversPage) SnackbarHost(snackbar, Modifier.testTag("app_snackbar")
                             .padding(bottom = if (floatingNav) (navClearance - bottomSafe).coerceAtLeast(0.dp) else 0.dp)) },
                     ) { insets ->
                         val direction = LocalLayoutDirection.current
-                        val topInset = insets.calculateTopPadding()
                         val pagePadding = PaddingValues(
                             start = insets.calculateStartPadding(direction),
                             end = insets.calculateEndPadding(direction),
-
                         )
-                        val lastDetail = remember { LastDetailState() }
-                        SideEffect { state.selectedCard?.let { lastDetail.key = "detail_${it.id}"; lastDetail.state = state } }
-                        Box(Modifier.fillMaxSize().padding(pagePadding).semantics { testTagsAsResourceId = true }) {
+
+                        Box(Modifier.fillMaxSize().padding(pagePadding).consumeWindowInsets(pagePadding).semantics { testTagsAsResourceId = true }) {
                         AnimatedContent(targetState = screenKey, label = "page_transition", modifier = Modifier.fillMaxSize().clipToBounds(),
                             transitionSpec = { pageTransition(initialState, targetState, direction) }) { key ->
                         val pageActive = playerActive && transition.targetState == EnterExitState.Visible
@@ -165,22 +213,25 @@ class MainActivity : ComponentActivity() {
                         // Keep the leaving page's inset until its transition finishes.
                         val pageHasFloatingNav = !wide && keyTab?.showsAppNavigation() == true
                         CompositionLocalProvider(
-                            LocalPageActive provides pageActive,
+                            LocalPageActive provides (pageActive && !updateCoversPage),
                             LocalNavClearance provides if (pageHasFloatingNav) navClearance else 0.dp,
                             LocalPublishNavBackdrop provides publishNavBackdrop.takeIf { floatingNav && pageActive && key == screenKey },
-                            LocalCouiBlurEnabled provides (LocalCouiBlurEnabled.current && pageActive),
                         ) {
                         pageStates.SaveableStateProvider(key) {
-                        Box(Modifier.fillMaxSize().padding(bottom = if (pageHasFloatingNav) 0.dp else insets.calculateBottomPadding())) {
-                        Column(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard)
-                            .padding(top = if (drawsUnderStatusBar(key, layout)) 0.dp else topInset)) {
-                            // Each page draws its own state: a leaving detail page keeps its drama, never the next one.
-                            val detailState = when {
-                                !key.startsWith("detail_") -> null
-                                state.selectedCard?.let { "detail_${it.id}" } == key -> state
-                                lastDetail.key == key -> lastDetail.state
-                                else -> null
-                            }
+                        // COUI scaffolds own their insets. Full-bleed pages reserve only the bottom controls area here.
+                        val fullBleed = keyTab == null || keyTab == AppTab.ACCOUNT ||
+                            (layout == AppThemeStyle.IMMERSIVE && keyTab == AppTab.HOME)
+                        Box(Modifier.fillMaxSize().then(if (fullBleed && !pageHasFloatingNav) {
+                            Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom))
+                        } else Modifier)) {
+                        Column(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard)) {
+                            // AnimatedContent can keep several outgoing details alive at once.
+                            val detailState = if (keyTab == null) {
+                                val snapshot = remember(key) { DetailSnapshot() }
+                                val current = state.takeIf { key == screenKey }
+                                if (current != null) SideEffect { snapshot.state = current }
+                                current ?: snapshot.state
+                            } else null
                             if (detailState != null) when (layout) {
                                 AppThemeStyle.IMMERSIVE -> ImmersiveDetail(detailState, model, accountModel)
                                 AppThemeStyle.CARDS -> CardsDetail(detailState, model, accountModel)
@@ -249,7 +300,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenAccount = { model.selectTab(AppTab.ACCOUNT) },
                                     onBack = model::closeAccountSettings)
                                 AppTab.STORAGE_SETTINGS -> StorageSettingsScreen(updateState, updateModel, model::closeStorageSettings)
-                                AppTab.ABOUT -> AboutSoftwareScreen(updateState, updateModel, model::closeAbout)
+                                AppTab.ABOUT -> AboutSoftwareScreen(model::closeAbout)
                                 AppTab.PLAY_HISTORY -> PlayHistoryScreen(tabState, model)
                                 AppTab.LOCAL_FAVORITES -> LocalFavoritesScreen(tabState, model)
                             }
@@ -280,7 +331,23 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 }
-                val updateNotice = updateState.notice
+                }
+                val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+                val openUpdateMotion = tween<IntOffset>(280, easing = FastOutSlowInEasing)
+                // Keep a quick second Back from falling through to the Activity while the page exits.
+                BackHandler(enabled = updateCoversPage && !showUpdate) { }
+                updateTransition.AnimatedVisibility(
+                    visible = { it },
+                    enter = slideInHorizontally(openUpdateMotion) { direction * it / 5 } + fadeIn(tween(220)),
+                    exit = slideOutHorizontally(openUpdateMotion) { direction * it / 5 } + fadeOut(tween(190)),
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        UpdatePage(updateState, updateModel, this@MainActivity,
+                            snackbarHostState = snackbar, active = transition.targetState == EnterExitState.Visible)
+                    }
+                }
+                }
+                val updateNotice = updateState.notice.takeIf { showMain }
                 LaunchedEffect(updateNotice, state.playerOpen) {
                     if (updateNotice == null) return@LaunchedEffect
                     val failed = updateState.error != null && !updateState.downloading
@@ -297,12 +364,18 @@ class MainActivity : ComponentActivity() {
                     updateModel.consumeNotice()
                     if (result == SnackbarResult.ActionPerformed) updateModel.showUpdateDialog()
                 }
-                UpdateDialogs(updateState, updateModel, this@MainActivity)
-                ReservationResultDialog(accountState.reservationResult, accountModel::consumeReservationResult)
+                if (showMain && !updateCoversPage) ReservationResultDialog(accountState.reservationResult, accountModel::consumeReservationResult)
+                }
                 }
             }
         }
     }
+}
+
+/** A stable host for overlays even when every page and the player are replaced. */
+@Composable
+internal fun AppOverlayHost(content: @Composable () -> Unit) {
+    Scaffold(modifier = Modifier.fillMaxSize(), contentWindowInsets = WindowInsets(0, 0, 0, 0)) { content() }
 }
 
 /**
@@ -350,16 +423,10 @@ private fun pageTransition(from: String, to: String, direction: LayoutDirection)
     }
 }
 
-/** Pages whose own picture or hero fills the area behind the status bar (they pad their top controls themselves). */
-private fun drawsUnderStatusBar(key: String, layout: AppThemeStyle): Boolean =
-    key.startsWith("detail_") || key == "tab_${AppTab.ACCOUNT.name}" ||
-        (layout == AppThemeStyle.IMMERSIVE && key == "tab_${AppTab.HOME.name}")
-
 /** False while a page is animating out, so its back handlers and taps stand down. */
 internal val LocalPageActive = compositionLocalOf { true }
 
-/** The detail page last shown, so it can keep drawing its drama while it slides out. Not observable state. */
-private class LastDetailState {
-    var key: String? = null
+/** Holds the last successfully composed state of a single detail destination during its exit. */
+private class DetailSnapshot {
     var state: HongguoUiState? = null
 }

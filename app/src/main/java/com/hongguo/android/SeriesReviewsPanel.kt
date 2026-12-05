@@ -17,9 +17,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyColumn
+import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.hongguo.android.comments.ReviewScoreTier
@@ -124,12 +125,12 @@ internal fun SeriesReviewStats(
         }
         Surface(
             onClick = onReviews,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
             color = colors.containerRed,
             border = BorderStroke(1.dp, colors.divider),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 36.dp)
+                .heightIn(min = 48.dp)
                 .testTag("detail_reviews"),
         ) {
             Row(
@@ -326,8 +327,8 @@ private fun SeriesReviewsContent(
                     modifier = Modifier.testTag("reviews_subtitle")
                 )
             }
-            IconButton(onClick = onDismiss, modifier = Modifier.testTag("reviews_close")) {
-                Icon(COUIIcons.Close, contentDescription = "关闭剧评", tint = COUITheme.colorScheme.labelSecondary)
+            IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp).testTag("reviews_close"), material = false) {
+                Icon(COUIIcons.Close, contentDescription = "关闭剧评", tint = COUITheme.colorScheme.labelSecondary, modifier = Modifier.size(20.dp))
             }
         }
         if (items.isEmpty()) {
@@ -349,17 +350,12 @@ private fun SeriesReviewsContent(
                         color = COUITheme.colorScheme.labelSecondary
                     )
                     if (reviews.failed) {
-                        Text("点击重试",
-                            style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.SemiBold),
-                            color = COUITheme.colorScheme.primaryText,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).testTag("reviews_retry")
-                                .clickable(role = Role.Button, onClick = onLoad).padding(horizontal = 12.dp, vertical = 10.dp)
-                        )
+                        ReviewsAction("点击重试", onLoad, Modifier.testTag("reviews_retry"))
                     }
                 }
             }
         } else {
-            LazyColumn(state = list, modifier = Modifier.fillMaxWidth().weight(1f).testTag("reviews_list"),
+            CouiLazyColumn(state = list, modifier = Modifier.fillMaxWidth().weight(1f).testTag("reviews_list"),
                 contentPadding = PaddingValues(vertical = 2.dp)) {
                 items(items, key = { it.id }) { review -> SeriesReviewRow(review) }
                 item(key = "reviews_footer") {
@@ -390,28 +386,24 @@ private fun ReviewsFooter(loading: Boolean, failed: Boolean, hasMore: Boolean, o
                     color = COUITheme.colorScheme.labelSecondary
                 )
             }
-            failed -> Text("加载失败，点击重试",
-                style = COUITheme.textStyles.bodyXS,
-                color = COUITheme.colorScheme.primaryText,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onLoad)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                    .testTag("reviews_retry")
-            )
-            hasMore -> Text("加载更多",
-                style = COUITheme.textStyles.bodyXS,
-                color = COUITheme.colorScheme.primaryText,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onLoad)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            )
+            failed -> ReviewsAction("加载失败，点击重试", onLoad, Modifier.testTag("reviews_retry"))
+            hasMore -> ReviewsAction("加载更多", onLoad)
             else -> Text("没有更多剧评了",
                 style = COUITheme.textStyles.bodyXS,
                 color = COUITheme.colorScheme.labelSecondary
             )
         }
+    }
+}
+
+@Composable
+private fun ReviewsAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.heightIn(min = 48.dp).clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = COUITheme.textStyles.bodyS, color = COUITheme.colorScheme.primaryText)
     }
 }
 

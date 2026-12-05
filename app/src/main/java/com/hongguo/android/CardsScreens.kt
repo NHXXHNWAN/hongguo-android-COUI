@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -31,7 +31,7 @@ import com.hongguo.account.AccountViewModel
 import com.hongguo.android.ui.coui.CouiPageContentScope
 import com.hongguo.android.ui.coui.CouiPageScaffold
 import com.hongguo.android.ui.coui.CouiTopBarStyle
-import com.hongguo.android.ui.coui.couiPageScroll
+import com.hongguo.android.ui.coui.isWideWindow
 import com.hongguo.android.ui.coui.mergedWith
 import com.hongguo.android.ui.coui.panelBlur
 import io.github.suqi8.coui.kmp.basic.BasicComponent
@@ -76,7 +76,7 @@ import androidx.compose.ui.unit.dp
  * plus a two-column waterfall, 发现 lists results with summaries, 片单 is a progress grid.
  *
  * COUI 视觉（对照示例 App 的 CatalogHomePage / SettingsPage）：
- * - 首页与发现都用 CouiPageScaffold + SettingsHome 大标题（116dp、40sp）+ TopAppBarSearchBar
+ * - 首页与发现都用 CouiPageScaffold + 紧凑大标题+ TopAppBarSearchBar
  *   联动搜索，内容放分组卡片（Card 左右 16dp、下 16dp，圆角与分隔线由 CardListGroup 负责）。
  *   网格里的卡片以网格自身的 16dp 内容边距对齐页面边缘，纵向用 12dp 间距。
  * - 颜色只读 COUITheme.colorScheme，文字只读 COUITheme.textStyles（.copy 只改字重/行高）。
@@ -84,7 +84,7 @@ import androidx.compose.ui.unit.dp
  * ------------------------------------------------------------------------------------------- */
 
 /**
- * 内容卡片首页：示例 App CatalogHomePage 的结构——CouiPageScaffold + SettingsHome 大标题，
+ * 内容卡片首页：示例 App CatalogHomePage 的结构——CouiPageScaffold + 紧凑大标题，
  * 搜索胶囊长在顶栏里（TopAppBarSearchBar + rememberTopAppBarSearchState），
  * 频道 / 继续看 / 榜单是分组卡片，之后是双列瀑布流。
  * 搜到的本地结果用结果列表；按键盘搜索则带着词去真正的搜索页。
@@ -108,8 +108,8 @@ internal fun CardsHome(state: HongguoUiState, model: HongguoViewModel) {
     }
     CouiPageScaffold(
         title = "首页",
-        topBarStyle = CouiTopBarStyle.SettingsHome,
-        wide = wide,
+        topBarStyle = CouiTopBarStyle.Section,
+        wide = isWideWindow(),
         actions = {
             IconButton(onClick = { model.openPlayHistory() }, modifier = Modifier.testTag("cards_history")) {
                 Icon(COUIIcons.Recent, "观看历史", tint = colors.labelPrimary)
@@ -134,22 +134,21 @@ internal fun CardsHome(state: HongguoUiState, model: HongguoViewModel) {
             if (searchState.isContentVisible) {
                 Box(Modifier.fillMaxSize().topAppBarSearchContent(searchState)) {
                     if (wide) {
-                        Box(Modifier.fillMaxSize().padding(scope.contentPadding)) {
-                            WarmTwoPane(
-                                left = {
-                                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        CardsHomeChannels(state, model)
-                                        state.history.firstOrNull()?.let { entry -> CardsHomeContinue(entry, model) }
-                                        if (ranked.isNotEmpty()) CardsHomeRanking(state, ranked, model)
-                                    }
-                                },
-                                dividerColor = colors.divider,
-                                right = {
-                                    CardsHomeGrid(state, model, grid, wide, ranked, rest, scope,
-                                        PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp).plusNavClearance())
-                                },
-                            )
-                        }
+                        WarmTwoPane(
+                            contentPadding = scope.contentPadding,
+                            left = {
+                                Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    CardsHomeChannels(state, model)
+                                    state.history.firstOrNull()?.let { entry -> CardsHomeContinue(entry, model) }
+                                    if (ranked.isNotEmpty()) CardsHomeRanking(state, ranked, model)
+                                }
+                            },
+                            dividerColor = colors.divider,
+                            right = {
+                                CardsHomeGrid(state, model, grid, wide, ranked, rest, scope,
+                                    VerticalPagePadding(scope.contentPadding).mergedWith(PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)).plusNavClearance())
+                            },
+                        )
                     } else {
                         CardsHomeGrid(state, model, grid, wide, ranked, rest, scope,
                             scope.contentPadding.mergedWith(PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)).plusNavClearance())
@@ -157,12 +156,11 @@ internal fun CardsHome(state: HongguoUiState, model: HongguoViewModel) {
                 }
             }
             if (searchState.isResultsVisible) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().couiPageScroll().topAppBarSearchResults(searchState),
+                CouiLazyColumn(
+                    modifier = Modifier.fillMaxSize().topAppBarSearchResults(searchState),
                     state = searchResults,
                     contentPadding = scope.contentPadding.mergedWith(PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)).plusNavClearance(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    flingBehavior = rememberCOUIFlingBehavior(),
                 ) {
                     if (matches.isEmpty()) {
                         item { EmptyPrompt("没有找到相关剧集", "试试缩短关键词，或换个剧名再搜索。") }
@@ -190,7 +188,7 @@ private fun CardsHomeGrid(state: HongguoUiState, model: HongguoViewModel,
     LoadAheadEffect(state.home, { grid.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1 },
         { grid.layoutInfo.totalItemsCount }, onLoad = model::loadMoreHome)
     LazyVerticalStaggeredGrid(columns = StaggeredGridCells.Fixed(2), state = grid,
-        modifier = Modifier.fillMaxSize().couiPageScroll().testTag("cards_home"),
+        modifier = Modifier.fillMaxSize().testTag("cards_home"),
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalItemSpacing = 12.dp,
         flingBehavior = rememberCOUIFlingBehavior()) {
@@ -275,7 +273,7 @@ private fun CardsHomeRanking(state: HongguoUiState, ranked: List<DramaCard>, mod
                                         color = if (index < 3) colors.primary else colors.labelTertiary,
                                         style = styles.bodyM.copy(fontWeight = FontWeight.Black),
                                         modifier = Modifier.width(20.dp))
-                                    Cover(card.cover, card.title, Modifier.width(40.dp).height(52.dp))
+                                    Cover(card.cover, Modifier.width(40.dp).height(52.dp))
                                 }
                             },
                             endActions = {
@@ -320,7 +318,7 @@ private fun CardsLoading(label: String) {
 }
 
 /**
- * 发现：与剧场同一套 CouiPageScaffold + SettingsHome 大标题 + 顶栏搜索胶囊；
+ * 发现：与剧场同一套 CouiPageScaffold + 紧凑大标题 + 顶栏搜索胶囊；
  * 剧种用 COUI ChipTabRow 胶囊 tab，筛选 chip 沿用 DarkChip（COUI Chip），
  * 每条结果是一张独立的分组卡片。
  */
@@ -342,8 +340,8 @@ internal fun CardsDiscover(state: HongguoUiState, model: HongguoViewModel) {
     }
     CouiPageScaffold(
         title = "发现",
-        topBarStyle = CouiTopBarStyle.SettingsHome,
-        wide = wide,
+        topBarStyle = CouiTopBarStyle.Section,
+        wide = isWideWindow(),
         actions = { RankEntryButton(model, "cards_discover_rank") },
         topBarSearchState = searchState,
         topBarBottomContent = {
@@ -363,22 +361,21 @@ internal fun CardsDiscover(state: HongguoUiState, model: HongguoViewModel) {
             if (searchState.isContentVisible) {
                 Box(Modifier.fillMaxSize().topAppBarSearchContent(searchState)) {
                     if (wide) {
-                        Box(Modifier.fillMaxSize().padding(scope.contentPadding)) {
-                            WarmTwoPane(
-                                left = {
-                                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        CardsDiscoverGenres(state, model)
-                                        CardsDiscoverFilters(state, model, stacked = true) { showFilters = true }
-                                    }
-                                },
-                                dividerColor = colors.divider,
-                                right = {
-                                    CardsDiscoverList(state, model, list, wide, scope,
-                                        PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp).plusNavClearance()) { showFilters = true }
-                                },
-                            )
-                        }
+                        WarmTwoPane(
+                            contentPadding = scope.contentPadding,
+                            left = {
+                                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    CardsDiscoverGenres(state, model)
+                                    CardsDiscoverFilters(state, model, stacked = true) { showFilters = true }
+                                }
+                            },
+                            dividerColor = colors.divider,
+                            right = {
+                                CardsDiscoverList(state, model, list, wide, scope,
+                                    VerticalPagePadding(scope.contentPadding).mergedWith(PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)).plusNavClearance()) { showFilters = true }
+                            },
+                        )
                     } else {
                         CardsDiscoverList(state, model, list, wide, scope,
                             scope.contentPadding.mergedWith(PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)).plusNavClearance()) { showFilters = true }
@@ -386,12 +383,11 @@ internal fun CardsDiscover(state: HongguoUiState, model: HongguoViewModel) {
                 }
             }
             if (searchState.isResultsVisible) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().couiPageScroll().topAppBarSearchResults(searchState),
+                CouiLazyColumn(
+                    modifier = Modifier.fillMaxSize().topAppBarSearchResults(searchState),
                     state = searchResults,
                     contentPadding = scope.contentPadding.mergedWith(PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)).plusNavClearance(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    flingBehavior = rememberCOUIFlingBehavior(),
                 ) {
                     if (matches.isEmpty()) {
                         item { EmptyPrompt("没有找到相关剧集", "试试缩短关键词，或换个剧名再搜索。") }
@@ -424,15 +420,16 @@ internal fun CardsDiscover(state: HongguoUiState, model: HongguoViewModel) {
 private fun CardsDiscoverList(state: HongguoUiState, model: HongguoViewModel, list: LazyListState,
                               wide: Boolean, scope: CouiPageContentScope, contentPadding: PaddingValues,
                               onShowFilters: () -> Unit) {
-    val items = state.category.items
+    val feed = state.category
+    val items = feed.items
     val colors = COUITheme.colorScheme
     val styles = COUITheme.textStyles
-    LoadAheadEffect(state.category, { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 },
-        { list.layoutInfo.totalItemsCount }, state.browseDraft == state.browseApplied, model::loadMoreBrowse)
-    LazyColumn(Modifier.fillMaxSize().couiPageScroll().testTag("cards_discover"), state = list,
+    val canLoadMore = state.browseDraft == state.browseApplied
+    LoadAheadEffect(feed, { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 },
+        { list.layoutInfo.totalItemsCount }, canLoadMore, model::loadMoreBrowse)
+    CouiLazyColumn(Modifier.fillMaxSize().testTag("cards_discover"), state = list,
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        flingBehavior = rememberCOUIFlingBehavior()) {
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!wide) {
             item { CardsDiscoverGenres(state, model) }
             item { CardsDiscoverFilters(state, model, stacked = false, onMore = onShowFilters) }
@@ -442,9 +439,10 @@ private fun CardsDiscoverList(state: HongguoUiState, model: HongguoViewModel, li
             item { EmptyPrompt("没有符合条件的剧集", "试试减少筛选条件，或切换类型。") }
         itemsIndexed(items, key = { _, card -> card.id }) { index, card ->
             Card(onClick = { model.openDrama(card) },
-                modifier = Modifier.animateItem().testTag("cards_discover_$index")) {
-                Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Cover(card.cover, card.title, Modifier.width(78.dp).height(104.dp))
+                modifier = Modifier.fillMaxWidth().animateItem().testTag("cards_discover_$index"),
+                cornerRadius = 16.dp) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Cover(card.cover, Modifier.width(73.dp).height(104.dp))
                     Column(Modifier.weight(1f).heightIn(min = 104.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(card.title, color = colors.labelPrimary,
                             style = styles.bodyL.copy(fontWeight = FontWeight.Bold),
@@ -457,7 +455,7 @@ private fun CardsDiscoverList(state: HongguoUiState, model: HongguoViewModel, li
                                 style = styles.bodyXS, modifier = Modifier.weight(1f))
                             Button(onClick = { model.playDrama(card) }, cornerRadius = 50.dp,
                                 colors = ButtonDefaults.buttonColorsPrimary(),
-                                modifier = Modifier.heightIn(min = 32.dp).testTag("cards_discover_play_$index")) {
+                                modifier = Modifier.heightIn(min = 40.dp).testTag("cards_discover_play_$index")) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(COUIIcons.Play, null, modifier = Modifier.size(16.dp))
                                     Text("播放", style = styles.buttonS)
@@ -468,10 +466,14 @@ private fun CardsDiscoverList(state: HongguoUiState, model: HongguoViewModel, li
                 }
             }
         }
-        state.category.error?.let { error -> item {
-            FailurePanel(error, if (items.isNotEmpty() && state.category.hasMore) model::loadMoreBrowse else model::applyBrowse, "cards_discover_retry")
+        feed.error?.let { error -> item {
+            FailurePanel(error, if (canLoadMore && items.isNotEmpty() && feed.hasMore) model::loadMoreBrowse else model::applyBrowse, "cards_discover_retry")
         } }
-        if (state.category.hasMore && items.isNotEmpty() && state.category.error == null) item { LoadAheadFooter("cards_discover_more") }
+        if (feed.hasMore && items.isNotEmpty() && feed.error == null) item {
+            if (canLoadMore) LoadAheadFooter("cards_discover_more")
+            else Text("请先应用新的筛选条件", Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                color = colors.labelSecondary, style = styles.bodyXS)
+        }
         if (!state.category.loading && !state.category.hasMore && items.isNotEmpty()) item {
             Text("已经到底了", Modifier.fillMaxWidth().padding(vertical = 8.dp), color = colors.labelTertiary, style = styles.bodyXS)
         }

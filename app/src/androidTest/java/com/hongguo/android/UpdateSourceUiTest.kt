@@ -3,9 +3,9 @@ package com.hongguo.android
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -60,16 +60,16 @@ class UpdateSourceUiTest {
         }
     }
 
-    @get:Rule val rules: TestRule = RuleChain.outerRule(preferenceGuard).around(compose)
+    @get:Rule val rules: TestRule = RuleChain.outerRule(preferenceGuard).around(startupLoginCompletedRule()).around(compose)
 
     @Test fun proxySelectionPersistsAndBothPublicManifestRoutesWork() {
         lateinit var model: UpdateViewModel
         compose.runOnIdle { model = ViewModelProvider(compose.activity)[UpdateViewModel::class.java] }
         try {
             compose.onNodeWithTag("nav_mine").performClick()
-            compose.onNodeWithTag("my_about").performScrollTo().performClick()
             compose.onNodeWithTag("update_check").performScrollTo().performClick()
-            compose.onNodeWithTag("update_dialog").assertExists()
+            compose.onNodeWithTag("update_page").assertExists()
+            compose.onNodeWithTag("about_screen").assertDoesNotExist()
 
             selectAndVerify(model, UpdateSource.PROXY_PRIMARY, checkLiveManifest = true)
             selectAndVerify(model, UpdateSource.PROXY_BACKUP, checkLiveManifest = true)
@@ -82,14 +82,11 @@ class UpdateSourceUiTest {
 
     private fun selectAndVerify(model: UpdateViewModel, source: UpdateSource, checkLiveManifest: Boolean) {
         val tag = "update_source_${source.name.lowercase(Locale.ROOT)}"
-        if (compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
-            compose.onNodeWithTag("update_route_toggle").performClick()
-        }
+        openRoutes()
         compose.onNodeWithTag(tag).performClick()
-        if (compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) {
-            compose.onNodeWithTag("update_route_toggle").performClick()
-        }
+        openRoutes()
         compose.onNodeWithTag(tag).assertIsSelected()
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         assertEquals(source, model.state.value.source)
         // commit waits for preceding apply writes, so this also exercises durable preference writes.
         assertTrue(preferences.edit().commit())
@@ -122,7 +119,40 @@ class UpdateSourceUiTest {
         } finally {
             compose.runOnIdle { restoredStore.clear() }
         }
-        if (!checkLiveManifest) compose.runOnIdle { model.dismiss() }
+        if (!checkLiveManifest) {
+            compose.onNodeWithTag("coui_back").performClick()
+            compose.onNodeWithTag("update_page").assertDoesNotExist()
+            compose.onNodeWithTag("my_screen").assertExists()
+        }
     }
 
+    private fun openRoutes() {
+        compose.onNodeWithTag("update_more").performClick()
+        compose.onNodeWithTag("update_route_toggle").performClick()
+    }
+}
+
+@RunWith(AndroidJUnit4::class)
+class UpdateSourcePickerTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun updateMenuReturnsToTheErrorPageWhenDismissed() {
+        val activity = compose.activity
+        val model = compose.runOnIdle { ViewModelProvider(activity)[UpdateViewModel::class.java] }
+        compose.setContent {
+            HongguoTheme(applyToWindow = false) {
+                UpdatePage(UpdateUiState(visible = true, error = "测试更新失败"), model, activity)
+            }
+        }
+
+        val selectedSource = compose.onNodeWithTag("update_source_auto")
+        selectedSource.assertDoesNotExist()
+        compose.onNodeWithTag("update_more").performClick()
+        compose.onNodeWithTag("update_route_toggle").performClick()
+        selectedSource.assertIsSelected()
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        selectedSource.assertDoesNotExist()
+        compose.onNodeWithTag("update_page").assertExists()
+        compose.onNodeWithTag("update_retry").assertExists()
+    }
 }
