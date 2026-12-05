@@ -373,28 +373,8 @@ internal object AppIcons {
         }
     }
 
-    val VolumeUp: ImageVector by lazy {
-        icon("VolumeUp") {
-            strokePath {
-                roundedPolygon(
-                    listOf(
-                        4.0f to 9.3f,
-                        7.6f to 9.3f,
-                        12.4f to 5.4f,
-                        12.4f to 18.6f,
-                        7.6f to 14.7f,
-                        4.0f to 14.7f,
-                    ),
-                    cornerRadius = { 0.85f },
-                )
-                moveTo(15.6f, 9.2f)
-                arcTo(4.0f, 4.0f, 0f, false, true, 15.6f, 14.8f)
-                moveTo(18.2f, 6.7f)
-                arcTo(7.3f, 7.3f, 0f, false, true, 18.2f, 17.3f)
-            }
-        }
-    }
-
+    // VolumeUp / VolumeOff come from COUIIcons now; only the mid-level step stays here,
+    // because COUI 2.1.0 ships no VolumeDown.
     val VolumeDown: ImageVector by lazy {
         icon("VolumeDown") {
             strokePath {
@@ -411,26 +391,6 @@ internal object AppIcons {
                 )
                 moveTo(15.8f, 9.2f)
                 arcTo(4.0f, 4.0f, 0f, false, true, 15.8f, 14.8f)
-            }
-        }
-    }
-
-    val VolumeOff: ImageVector by lazy {
-        icon("VolumeOff") {
-            strokePath {
-                roundedPolygon(
-                    listOf(
-                        4.0f to 9.3f,
-                        7.6f to 9.3f,
-                        12.4f to 5.4f,
-                        12.4f to 18.6f,
-                        7.6f to 14.7f,
-                        4.0f to 14.7f,
-                    ),
-                    cornerRadius = { 0.85f },
-                )
-                moveTo(15.7f, 9.4f); lineTo(20.1f, 14.6f)
-                moveTo(20.1f, 9.4f); lineTo(15.7f, 14.6f)
             }
         }
     }
@@ -511,35 +471,11 @@ internal object AppIcons {
         }
     }
 
-    val ArrowBack: ImageVector by lazy {
-        icon("ArrowBack", autoMirror = true) {
-            strokePath(width = 1.9f) {
-                moveTo(19.0f, 12f)
-                lineTo(5.6f, 12f)
-                moveTo(11.0f, 6.5f)
-                lineTo(6.1f, 11.4f)
-                quadTo(5.4f, 12f, 6.1f, 12.6f)
-                lineTo(11.0f, 17.5f)
-            }
-        }
-    }
-
     val Close: ImageVector by lazy {
         icon("Close") {
             strokePath(width = 1.9f) {
                 moveTo(6.6f, 6.6f); lineTo(17.4f, 17.4f)
                 moveTo(17.4f, 6.6f); lineTo(6.6f, 17.4f)
-            }
-        }
-    }
-
-    val Check: ImageVector by lazy {
-        icon("Check") {
-            strokePath(width = 2.05f) {
-                moveTo(5.2f, 12.5f)
-                lineTo(9.4f, 16.7f)
-                quadTo(10.0f, 17.3f, 10.6f, 16.7f)
-                lineTo(18.8f, 7.6f)
             }
         }
     }
@@ -864,30 +800,6 @@ internal object AppIcons {
                 curveTo(5.8f, 12.0f, 8.4f, 9.0f, 10.6f, 6.7f)
                 curveTo(11.4f, 5.8f, 12.0f, 4.6f, 12.4f, 3.0f)
                 close()
-            }
-        }
-    }
-
-    val Comment: ImageVector by lazy {
-        icon("Comment") {
-            strokePath {
-                moveTo(6.5f, 4.4f)
-                lineTo(17.5f, 4.4f)
-                arcTo(2.9f, 2.9f, 0f, false, true, 20.4f, 7.3f)
-                lineTo(20.4f, 13.5f)
-                arcTo(2.9f, 2.9f, 0f, false, true, 17.5f, 16.4f)
-                lineTo(11.6f, 16.4f)
-                lineTo(7.4f, 19.6f)
-                quadTo(6.6f, 20.2f, 6.6f, 19.2f)
-                lineTo(6.6f, 16.4f)
-                lineTo(6.5f, 16.4f)
-                arcTo(2.9f, 2.9f, 0f, false, true, 3.6f, 13.5f)
-                lineTo(3.6f, 7.3f)
-                arcTo(2.9f, 2.9f, 0f, false, true, 6.5f, 4.4f)
-                close()
-
-                moveTo(8.3f, 9.3f); lineTo(15.7f, 9.3f)
-                moveTo(8.3f, 12.4f); lineTo(13.1f, 12.4f)
             }
         }
     }
