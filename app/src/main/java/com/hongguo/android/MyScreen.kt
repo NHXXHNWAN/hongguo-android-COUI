@@ -36,6 +36,7 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.CardListGroupScope
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
 import io.github.suqi8.coui.kmp.basic.Surface
@@ -309,8 +310,9 @@ private fun RefinedAccountCard(
             }
 
             if (signedIn) {
-                // 品牌渐变卡内的分隔线不是设置行分隔线，用 1dp Box 保留原视觉。
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(COUITheme.colorScheme.divider))
+                // 品牌渐变卡内的分隔线不是设置行分隔线，用 COUI 自己的
+                // HorizontalDivider（卡组之外的分隔线正应用它），不手绘 1dp Box。
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 AccountShortcut("我的预约", Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("my_reservations")) {
                     onOpenAccountSection(AccountSection.RESERVATIONS)
                 }
