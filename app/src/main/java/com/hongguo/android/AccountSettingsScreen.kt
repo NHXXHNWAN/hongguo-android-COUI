@@ -43,6 +43,7 @@ import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
 import io.github.suqi8.coui.kmp.basic.Surface
@@ -515,9 +516,9 @@ private fun AccountSettingsIdentityCard(
 
             if (signedIn) {
                 // 身份英雄卡不是设置列表行：分隔线不是 CardListGroup 的
-                // 行间分隔线，这里保留一条 1dp 细线（foundation Box，非
-                // HorizontalDivider）。
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(COUITheme.colorScheme.divider))
+                // 行间分隔线，用 COUI 自己的 HorizontalDivider（其 KDoc 即
+                // 为卡组之外的分隔线准备），不再手绘 1dp Box。
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 AccountStatGrid(
                     count = 4,
                     minCellWidth = 70.dp,
@@ -533,7 +534,8 @@ private fun AccountSettingsIdentityCard(
                     }
                 }
             } else if (status == AccountSessionStatus.WEBSITE_ONLY || status == AccountSessionStatus.NEEDS_VERIFICATION) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(COUITheme.colorScheme.divider))
+                // 同上：英雄卡内分隔用 COUI HorizontalDivider，不手绘。
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 val isWebsiteOnly = status == AccountSessionStatus.WEBSITE_ONLY
                 Row(
                     modifier = Modifier
