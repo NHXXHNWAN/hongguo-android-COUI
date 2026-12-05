@@ -24,6 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.VolumeOff
+import io.github.suqi8.coui.kmp.icon.extended.VolumeUp
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -303,9 +306,10 @@ internal fun PlayerGestureHud(
     val icon = when (kind) {
         LandscapeGestureKind.BRIGHTNESS -> AppIcons.Brightness
         LandscapeGestureKind.VOLUME -> when {
-            percent == 0 -> AppIcons.VolumeOff
+            percent == 0 -> COUIIcons.VolumeOff
+            // COUI 2.1.0 has no mid-level volume icon; the half-volume step keeps AppIcons.
             percent < 50 -> AppIcons.VolumeDown
-            else -> AppIcons.VolumeUp
+            else -> COUIIcons.VolumeUp
         }
         LandscapeGestureKind.HORIZONTAL_SEEK -> return
     }
