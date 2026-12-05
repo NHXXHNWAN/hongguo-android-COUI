@@ -264,7 +264,7 @@ private fun RefinedAccountCard(
                         val initial = accountName?.trim()?.firstOrNull()?.toString() ?: "果"
                         Text(initial, color = COUITheme.colorScheme.primaryText, style = COUITheme.textStyles.headlineS, fontWeight = FontWeight.Bold)
                     } else {
-                        Icon(AppIcons.Person, null, Modifier.size(24.dp), tint = COUITheme.colorScheme.labelSecondary)
+                        Icon(COUIIcons.Contacts, null, Modifier.size(24.dp), tint = COUITheme.colorScheme.labelSecondary)
                     }
                     AccountAvatarImage(accountAvatar)
                 }
