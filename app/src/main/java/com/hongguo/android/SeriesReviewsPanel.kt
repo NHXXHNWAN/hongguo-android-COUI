@@ -30,6 +30,7 @@ import com.hongguo.android.comments.SeriesReviewPage
 import com.hongguo.android.danmaku.DanmakuEmoji
 import com.hongguo.android.ui.coui.panelBlur
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
@@ -475,6 +476,8 @@ private fun SeriesReviewRow(review: SeriesReview) {
                 )
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(COUITheme.colorScheme.divider.copy(alpha = .6f)))
+        // 剧评列表不是卡组行，分隔用 COUI 自己的 HorizontalDivider，不手绘 1dp Box；
+        // 保留原来的 0.6 透明度。
+        HorizontalDivider(color = COUITheme.colorScheme.divider.copy(alpha = .6f))
     }
 }
