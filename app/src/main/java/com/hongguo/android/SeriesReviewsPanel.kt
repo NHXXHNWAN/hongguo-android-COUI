@@ -41,6 +41,7 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
 import io.github.suqi8.coui.kmp.icon.extended.Close
 import io.github.suqi8.coui.kmp.icon.extended.Favorites
+import io.github.suqi8.coui.kmp.icon.extended.Messages
 import io.github.suqi8.coui.kmp.overlay.OverlayBottomSheet
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import androidx.compose.runtime.Composable
@@ -146,7 +147,7 @@ internal fun SeriesReviewStats(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(AppIcons.Comment, contentDescription = null, tint = colors.primaryText, modifier = Modifier.size(14.dp))
+                    Icon(COUIIcons.Messages, contentDescription = null, tint = colors.primaryText, modifier = Modifier.size(14.dp))
                     Text(
                         text = reviewLabel,
                         color = colors.primaryText,
