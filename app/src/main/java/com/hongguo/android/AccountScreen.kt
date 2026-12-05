@@ -47,6 +47,7 @@ import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Contacts
 import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.icon.extended.Recent
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
@@ -1037,7 +1038,7 @@ private fun AccountAvatar(url: String?, size: Dp, initial: String? = null) {
                 // 可用，保留计算值。
                 fontSize = (size.value * 0.38f).sp, fontWeight = FontWeight.Bold)
         } else {
-            Icon(AppIcons.Person, null, Modifier.size(size * 0.56f), tint = COUITheme.colorScheme.labelSecondary)
+            Icon(COUIIcons.Contacts, null, Modifier.size(size * 0.56f), tint = COUITheme.colorScheme.labelSecondary)
         }
         AccountAvatarImage(url)
     }
