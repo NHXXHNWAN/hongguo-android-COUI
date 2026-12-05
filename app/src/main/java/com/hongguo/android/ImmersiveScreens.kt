@@ -54,9 +54,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.hongguo.android.ui.coui.couiVerticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.StarBorder
 import com.hongguo.android.ui.coui.CouiPageScaffold
 import com.hongguo.android.ui.coui.CouiTopBarStyle
 import com.hongguo.android.ui.coui.mergedWith
