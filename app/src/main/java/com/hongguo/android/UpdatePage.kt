@@ -40,6 +40,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.hongguo.android.ui.coui.CouiBackButton
 import com.hongguo.android.ui.coui.couiVerticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -94,12 +95,12 @@ import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Switch
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
+import io.github.suqi8.coui.kmp.blur.TopAppBarGlow
 import io.github.suqi8.coui.kmp.blur.ViewBlurStyle
 import io.github.suqi8.coui.kmp.blur.couiViewBlur
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
 import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Back
 import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.overlay.OverlayListPopup
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -175,7 +176,6 @@ private val UpdatePanelBlur = ViewBlurStyle(
     layer1 = UpdatePanelTint.copy(alpha = .53f), mode1 = BlendMode.SrcOver,
     layer2 = Color.Transparent, mode2 = BlendMode.SrcOver,
 )
-private val UpdateHeaderBlur = UpdatePanelBlur.copy(blurRadiusPx = 26f, layer1 = UpdateNight.copy(alpha = .82f))
 private val UpdateWidth = 540.dp
 
 @Composable
@@ -240,7 +240,10 @@ private fun UpdatePageContent(
             val bottomSpace = if (showFooter) with(density) { footerHeight.toDp() }.coerceAtLeast(84.dp)
                 else bottomInsets.asPaddingValues().calculateBottomPadding()
 
-            Box(Modifier.fillMaxSize().then(if (page != null && (scrolled || showMenu)) Modifier.layerBackdrop(page) else Modifier)) {
+            // The page backdrop records from the first frame, not only once the page is
+            // scrolled or the menu opens: the toolbar glow and the menu's popup blur both
+            // sample it, and a layer that starts recording late shows an empty first frame.
+            Box(Modifier.fillMaxSize().then(if (page != null) Modifier.layerBackdrop(page) else Modifier)) {
                 Image(
                     painterResource(R.drawable.update_aurora), contentDescription = null,
                     contentScale = ContentScale.FillBounds,
@@ -270,20 +273,33 @@ private fun UpdatePageContent(
             }
 
             val shade by animateFloatAsState(if (scrolled) 1f else 0f, label = "update toolbar")
-            val toolbarBackdrop = if (scrolled) page else null
-            val toolbarMaterial = if (toolbarBackdrop != null) {
-                Modifier.couiViewBlur(toolbarBackdrop, UpdateHeaderBlur, RoundedCornerShape(0.dp))
-            } else Modifier.background(UpdateNight.copy(alpha = .94f * shade))
-            Box(Modifier.fillMaxWidth().then(toolbarMaterial).onSizeChanged { headerHeight = it.height }
-                .windowInsetsPadding(topInsets.only(WindowInsetsSides.Top)).windowInsetsPadding(horizontalInsets)) {
+            // With a page backdrop the toolbar wears the COUI progressive glow: the blur
+            // ramps with the scroll offset (fully revealed after 30.dp) instead of snapping
+            // to a fixed sampled blur the moment the page moves. Without a backdrop (blur
+            // unavailable) it falls back to the animated night shade, as before.
+            Box(Modifier.fillMaxWidth()
+                .then(if (page == null) Modifier.background(UpdateNight.copy(alpha = .94f * shade)) else Modifier)
+                .onSizeChanged { headerHeight = it.height }) {
+                if (page != null) {
+                    TopAppBarGlow(
+                        backdrop = page,
+                        scrollOffsetPx = scroll.value.toFloat(),
+                        isDark = true,
+                        baseColor = UpdateNight,
+                        enabled = true,
+                    )
+                }
                 Row(
                     modifier = Modifier.align(Alignment.Center).widthIn(max = UpdateWidth).fillMaxWidth()
+                        .windowInsetsPadding(topInsets.only(WindowInsetsSides.Top)).windowInsetsPadding(horizontalInsets)
                         .heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    UpdateToolbarButton(
-                        modifier = Modifier.testTag("coui_back"), onClick = onDismiss,
-                        description = stringResource(R.string.update_back), isBack = true,
+                    CouiBackButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("coui_back"),
+                        tint = Color.White,
+                        description = stringResource(R.string.update_back),
                     )
                     Text(
                         stringResource(R.string.update_title), modifier = Modifier.weight(1f)
@@ -294,7 +310,7 @@ private fun UpdatePageContent(
                     Box {
                         UpdateToolbarButton(
                             Modifier.testTag("update_more"), { if (showMenu) closeMenu() else showMenu = true },
-                            stringResource(R.string.update_more), isBack = false,
+                            stringResource(R.string.update_more),
                         )
                         CompositionLocalProvider(LocalPopupMaterialBlur provides popupMaterial) {
                             UpdateMenu(state, model, showMenu, showRoutes, { showRoutes = true }, ::closeMenu)
@@ -319,26 +335,34 @@ private fun UpdatePageContent(
 }
 
 @Composable
-private fun UpdateToolbarButton(modifier: Modifier, onClick: () -> Unit, description: String, isBack: Boolean) {
+private fun UpdateToolbarButton(modifier: Modifier, onClick: () -> Unit, description: String) {
     IconButton(onClick = onClick, modifier = modifier.size(48.dp), material = false) {
         Box(
             Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = .13f))
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .06f), Color.White.copy(alpha = .16f))), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (isBack) Icon(COUIIcons.Back, description, Modifier.size(25.dp), tint = Color.White)
-            else Icon(painterResource(R.drawable.update_more_vertical), description, Modifier.size(24.dp), tint = Color.White)
+            Icon(painterResource(R.drawable.update_more_vertical), description, Modifier.size(24.dp), tint = Color.White)
         }
     }
 }
 
+/**
+ * The hero number is the app's own base version, derived from the same version name the
+ * page shows as 当前版本： "0.8.7-COUI-ui-preview.7" -> "0.8.7". It must never again be a
+ * design-system version number borrowed from the ColorOS system update page.
+ */
+internal fun updateHeroVersion(versionName: String = BuildConfig.VERSION_NAME): String =
+    versionName.takeWhile { it.isDigit() || it == '.' }.trimEnd('.').ifEmpty { versionName }
+
 @Composable
 private fun UpdateHero() {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(painterResource(R.drawable.update_coui_17), contentDescription = null, modifier = Modifier.size(80.dp, 67.dp).testTag("update_hero"))
         Text(
-            stringResource(R.string.update_hero_design),
-            style = COUITheme.textStyles.bodyL.copy(fontSize = 23.sp, lineHeight = 27.sp), color = Color.White,
+            text = updateHeroVersion(),
+            style = COUITheme.textStyles.headlineL.copy(fontSize = 64.sp, lineHeight = 72.sp),
+            fontWeight = FontWeight.Bold, color = Color.White,
+            modifier = Modifier.testTag("update_hero"),
         )
         Text(
             stringResource(R.string.update_hero_app),
