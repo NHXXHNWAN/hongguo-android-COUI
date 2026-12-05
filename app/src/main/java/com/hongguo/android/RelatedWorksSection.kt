@@ -42,6 +42,8 @@ import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.layout.DialogDefaults
@@ -154,7 +156,7 @@ internal fun RelatedWorksSection(
                                 ) {
                                     if (!busy) {
                                         Icon(
-                                            imageVector = if (reserved) AppIcons.Check else AppIcons.Bookmark,
+                                            imageVector = if (reserved) COUIIcons.Ok else AppIcons.Bookmark,
                                             contentDescription = null,
                                             tint = pillContentColor,
                                             modifier = Modifier.size(12.dp),
@@ -211,9 +213,8 @@ internal fun RelatedWorksSection(
     }
 
     confirmation?.let { work ->
-        // 弹窗宿主由 MainActivity 的根 COUI Scaffold 提供；详情页目前没有自己的
-        // CouiScreenHost，所以这里拿不到页面 backdrop，panelBlur 会回落到不透明底色。
-        // 详情页迁到 CouiScreenHost 后（phase9 就是这样）模糊自动生效。
+        // 弹窗宿主由 MainActivity 的根 COUI Scaffold 提供；详情页已迁到 CouiScreenHost，
+        // 这里能拿到宿主发布的页面 backdrop 做 panelBlur，拿不到时回落到不透明底色。
         val blur = panelBlur(MaterialBlurDefaults::dialog)
         OverlayDialog(
             show = true,
