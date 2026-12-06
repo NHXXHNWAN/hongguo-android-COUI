@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -124,15 +125,23 @@ internal fun CinemaDetailScreen(
     }
 }
 
+/** Linear blend toward [other] by [fraction] (0 = this color, 1 = [other]). */
+private fun Color.blendWith(other: Color, fraction: Float): Color = Color(
+    red = red + (other.red - red) * fraction,
+    green = green + (other.green - green) * fraction,
+    blue = blue + (other.blue - blue) * fraction,
+    alpha = alpha + (other.alpha - alpha) * fraction,
+)
+
 /**
  * The detail hero's ambient backdrop: gradient base, the cover blurred at
- * 28dp, and the vignette that melts it into the page background. One shared
- * implementation for its two placements (round 15): inside the hero list
- * item, and as the fixed overscroll extension behind the list in the info
- * pane — the two must render identically, anchored at the same page-top
- * position, or a seam would show where they meet. The blur itself is
- * unchanged (28dp RenderEffect, same scale headroom): this round extends
- * WHERE the hero's visual reaches, never downgrades what it looks like.
+ * 28dp, and the vignette that melts it into the page background. Since round
+ * 16 it has exactly one placement — inside the hero list item. Round 15's
+ * second placement (a fixed copy behind the list in the info pane) was the
+ * page's double-draw bug: the same cover painted twice from two anchors.
+ * Pull-down continuity is now the hero item's own upward gradient extension,
+ * which scrolls with the item. The blur itself is unchanged (28dp
+ * RenderEffect, same scale headroom).
  */
 @Composable
 private fun DetailAmbientBackdrop(
@@ -262,21 +271,15 @@ private fun CinemaDetailContent(
         // blurs sample the host's layer. Recording this scrolling column into a backdrop
         // nobody consumed made pull-downs surface blank frames instead of the page.
         Box(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard)) {
-            // Overscroll extension (round 15): the hero's ambient backdrop lives
-            // inside the scrolling list, so pulling the page down used to expose
-            // the pane's plain light background above it — a white slab over the
-            // hero. This fixed copy of the same backdrop (DetailAmbientBackdrop,
-            // same height, same page-top anchor) sits behind the list: at rest
-            // the in-list backdrop covers it exactly; on a pull-down the strip
-            // it uncovers shows the hero's own blurred continuation instead of
-            // white. Scrolled up it can only ever peek through the 16dp gaps
-            // right below the hero, where its gradient has already melted into
-            // the page background color.
-            DetailAmbientBackdrop(
-                coverUrl = coverUrl,
-                coverRequest = coverRequest,
-                modifier = Modifier.fillMaxWidth().height(backdropHeight),
-            )
+            // Round 15's fixed copy of DetailAmbientBackdrop behind this list was
+            // removed in round 16: it was the detail page's "drawn twice" bug —
+            // the same blurred cover painted twice from two different anchors
+            // (frame-proven in the round-15 acceptance recording: the cover
+            // appears twice with a hard seam during pull-down, and the fixed
+            // photo layer shows through the list's transparent areas while
+            // scrolling). Pull-down continuity now comes from a gradient strip
+            // inside the hero item itself (see the hero item below), which
+            // scrolls with the item and can never duplicate the backdrop.
             CouiLazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -289,6 +292,34 @@ private fun CinemaDetailContent(
                 // Full-bleed backdrop, uncut poster and adjacent detail information
                 item(key = "hero") {
                     Box(modifier = Modifier.fillMaxWidth()) {
+                        // Upward gradient extension (round 16): a strip drawn
+                        // inside this item, above the backdrop's top edge, in
+                        // the backdrop's own top tones (its base containerRed
+                        // darkened by the same black vignette stops the
+                        // backdrop itself applies — 0.52 at the far end easing
+                        // to the backdrop's 0.36 top tone at the junction). At
+                        // rest it sits above the list's top edge and is never
+                        // visible, so the resting hero — blur strength and
+                        // extent included — is untouched; on a pull-down it
+                        // covers the exposed strip with a gradient continuous
+                        // with the backdrop instead of the pane's light
+                        // background. It is part of the item, so it scrolls
+                        // with the hero and can never paint a second copy of
+                        // the cover (the round-15 fixed-layer bug). 240dp
+                        // covers any realistic overscroll displacement.
+                        val heroTopTone = COUITheme.colorScheme.containerRed
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(240.dp)
+                                .offset(y = (-240).dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to heroTopTone.blendWith(Color.Black, 0.52f),
+                                        1f to heroTopTone.blendWith(Color.Black, 0.36f),
+                                    ),
+                                ),
+                        )
                         // Ambient blurred backdrop running edge-to-edge under the transparent status bar
                         DetailAmbientBackdrop(
                             coverUrl = coverUrl,
