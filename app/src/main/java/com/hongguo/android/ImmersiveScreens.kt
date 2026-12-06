@@ -40,6 +40,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import com.hongguo.android.ui.AnimatedIconSwap
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.rememberAppHaptics
+import com.hongguo.android.ui.AppearFade
+import com.hongguo.android.ui.PosterSkeletonGrid
 import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -271,16 +277,18 @@ private fun ImmersiveFeedPage(card: DramaCard, page: Int, favorite: Boolean, wat
             }
         }
         if (playing != null && preview.paused && !preview.ended) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(68.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.42f))
-                    .border(0.75.dp, Color.White.copy(alpha = 0.24f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(COUIIcons.Play, "已暂停", Modifier.size(36.dp), tint = Color.White.copy(alpha = .94f))
+            // 暂停角标：第十三轮补出现淡入（AppearFade），不再瞬现。
+            AppearFade(Modifier.align(Alignment.Center)) {
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(COUIIcons.Play, "已暂停", Modifier.size(36.dp), tint = Color.White.copy(alpha = .94f))
+                }
             }
         }
         Box(Modifier.fillMaxWidth().height(topScrim).background(Brush.verticalGradient(
@@ -412,8 +420,12 @@ private fun FeedTitle(card: DramaCard, page: Int, roomy: Boolean, onOpenDetail: 
 @Composable
 private fun FeedActionRail(card: DramaCard, page: Int, favorite: Boolean, model: HongguoViewModel, spacing: Dp) {
     Column(verticalArrangement = Arrangement.spacedBy(spacing), horizontalAlignment = Alignment.CenterHorizontally) {
-        RailAction(if (favorite) COUIIcons.FavoritesFill else COUIIcons.Favorites, if (favorite) "已收藏" else "收藏",
-            tint = if (favorite) Gold else Color.White, tag = "immersive_favorite_$page") { model.toggleFavorite(card) }
+        val railHaptics = rememberAppHaptics()
+        RailAction(COUIIcons.Favorites, "收藏",
+            tint = Color.White, tag = "immersive_favorite_$page",
+            altIcon = COUIIcons.FavoritesFill, altLabel = "已收藏", altTint = Gold, swapActive = favorite) {
+            railHaptics(AppHaptic.Tap); model.toggleFavorite(card)
+        }
         RailAction(COUIIcons.GridView, "选集", tag = "immersive_episodes_$page") { model.openDrama(card) }
     }
 }
@@ -493,7 +505,8 @@ private fun FeedPlayButton(card: DramaCard, page: Int, preview: FeedPreviewUi?, 
 
 @Composable
 private fun RailAction(icon: ImageVector, label: String, tint: Color = COUITheme.colorScheme.labelOnColor,
-                       tag: String, onClick: () -> Unit) {
+                       tag: String, altIcon: ImageVector? = null, altLabel: String? = null,
+                       altTint: Color = tint, swapActive: Boolean = false, onClick: () -> Unit) {
     // A rail action is an icon-over-label button: COUI's Button with a transparent
     // fill (the rail floats over the video), not a clickable Column assembled by
     // hand. The label keeps its shadow for legibility over the picture. The
@@ -510,9 +523,24 @@ private fun RailAction(icon: ImageVector, label: String, tint: Color = COUITheme
         modifier = Modifier.testTag(tag),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(30.dp))
-            Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                style = TextStyle(shadow = FeedTextShadow))
+            if (altIcon != null) {
+                // 双态动作（收藏）：图标走共享状态切换规格、文字同档淡化，不再硬换。
+                AnimatedIconSwap(swapActive) { active ->
+                    Icon(if (active) altIcon else icon, null, tint = if (active) altTint else tint, modifier = Modifier.size(30.dp))
+                }
+                AnimatedContent(
+                    targetState = if (swapActive) altLabel ?: label else label,
+                    transitionSpec = { fadeIn(AppMotion.stateFadeSpec()) togetherWith fadeOut(AppMotion.stateFadeSpec()) },
+                    label = "railActionLabel",
+                ) { text ->
+                    Text(text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(shadow = FeedTextShadow))
+                }
+            } else {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(30.dp))
+                Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(shadow = FeedTextShadow))
+            }
         }
     }
 }
@@ -637,7 +665,7 @@ private fun TheaterGrid(state: HongguoUiState, model: HongguoViewModel, grid: an
             item(span = { GridItemSpan(maxLineSpan) }) { TheaterFilters(state, model, stacked = false, onMore = onShowFilters) }
             if (ranked.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { TheaterRanking(ranked, model, compact = false) }
         }
-        if (feed.loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { DarkLoading("正在读取剧场…") }
+        if (feed.loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { PosterSkeletonGrid("正在读取剧场…") }
         if (feed.loaded && !feed.loading && items.isEmpty() && feed.error == null)
             item(span = { GridItemSpan(maxLineSpan) }) { EmptyPrompt("没有符合条件的剧集", "试试减少筛选条件，或切换类型。") }
         val featuredCount = ranked.size
@@ -671,10 +699,11 @@ private fun TheaterGrid(state: HongguoUiState, model: HongguoViewModel, grid: an
 @Composable
 private fun TheaterGenres(state: HongguoUiState, model: HongguoViewModel) {
     val genres = listOf("short_play" to "短剧", "comic_series" to "漫剧", "ai_series" to "AI 剧")
+    val tabHaptics = rememberAppHaptics()
     TabRow(
         tabs = genres.map { it.second },
         selectedTabIndex = genres.indexOfFirst { it.first == state.browseDraft.genre }.coerceAtLeast(0),
-        onTabSelected = { index -> model.changeGenre(genres[index].first) },
+        onTabSelected = { index -> tabHaptics(AppHaptic.Tap); model.changeGenre(genres[index].first) },
         modifier = Modifier.fillMaxWidth().testTag("theater_genres"),
     )
 }
@@ -784,9 +813,10 @@ internal fun FilterSheetContent(state: HongguoUiState, model: HongguoViewModel, 
 @Composable
 internal fun DarkChip(label: String, selected: Boolean, tag: String,
                       icon: ImageVector? = null, onClick: () -> Unit) {
+    val chipHaptics = rememberAppHaptics()
     Chip(
         selected = selected,
-        onClick = onClick,
+        onClick = { chipHaptics(AppHaptic.Tap); onClick() },
         label = label,
         modifier = Modifier.semantics { this.selected = selected }.testTag(tag),
         icon = icon?.let { { Icon(it, null, Modifier.size(16.dp)) } },
@@ -812,13 +842,16 @@ internal fun ImmersiveLibrary(state: HongguoUiState, model: HongguoViewModel, ac
 internal fun RemoveBadge(description: String, modifier: Modifier, onClick: () -> Unit) {
     val colors = COUITheme.colorScheme
     // 48dp touch target around a 32dp badge, so a near miss does not open (and auto-play) the poster underneath.
-    Box(modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description },
+    // 第十三轮：管理模式出现时补淡入（AppearFade），调用点的位置 modifier 挂在淡入容器上。
+    AppearFade(modifier) {
+    Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center) {
         // 徽标直接压在海报照片上：主题 surface 在浅色下是白底，白图标会看不见，
         // 所以这里仍用黑色半透明底——它是照片上的阴影，不是 UI 配色。
         Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = .6f)), contentAlignment = Alignment.Center) {
             Icon(COUIIcons.Close, null, tint = colors.labelOnColor, modifier = Modifier.size(18.dp))
         }
+    }
     }
 }
 

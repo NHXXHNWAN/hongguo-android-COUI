@@ -1,5 +1,8 @@
 package com.hongguo.android
 
+import com.hongguo.android.ui.AnimatedLoadingSwap
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.CouiBackButton
 import com.hongguo.android.ui.coui.topBarGlow
 import android.content.ClipData
@@ -572,6 +575,7 @@ private fun AccountCinemaTopBar(
         label = "account_bar_btn_bg",
     )
     var menuOpen by remember { mutableStateOf(false) }
+    val menuHaptics = rememberAppHaptics()
 
     // The bar is a real COUI SmallTopAppBar — the same pinned bar every other page
     // uses — not the hand-rolled Box + Row it replaces, whose glow was hand-placed
@@ -619,14 +623,16 @@ private fun AccountCinemaTopBar(
                     material = !overHero,
                     modifier = Modifier.testTag("account_refresh"),
                 ) {
-                    if (busy) {
-                        CircularProgressIndicator(
-                            Modifier.size(16.dp), strokeWidth = 2.dp,
-                            colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = titleColor),
-                        )
-                    } else {
-                        Icon(COUIIcons.Refresh, "刷新账号数据", tint = titleColor)
-                    }
+                    AnimatedLoadingSwap(
+                        loading = busy,
+                        spinner = {
+                            CircularProgressIndicator(
+                                Modifier.size(16.dp), strokeWidth = 2.dp,
+                                colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = titleColor),
+                            )
+                        },
+                        content = { Icon(COUIIcons.Refresh, "刷新账号数据", tint = titleColor) },
+                    )
                 }
                 Box {
                     IconButton(
@@ -663,6 +669,7 @@ private fun AccountCinemaTopBar(
                                     index = index,
                                     reserveIconSlot = true,
                                     onSelectedIndexChange = { selected ->
+                                        menuHaptics(AppHaptic.Tap)
                                         menuOpen = false
                                         if (selected == 0) onAccountSettings() else onLogout()
                                     },
