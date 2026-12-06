@@ -77,7 +77,7 @@ internal fun LibraryScreen(state: HongguoUiState, model: HongguoViewModel, accou
 
 @Composable
 internal fun LibraryManageButton(managing: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.testTag("library_manage"), material = false) {
+    IconButton(onClick = onClick, modifier = Modifier.testTag("library_manage")) {
         Icon(
             imageVector = if (managing) COUIIcons.Ok else COUIIcons.Edit,
             contentDescription = if (managing) "完成管理" else "管理片单",
