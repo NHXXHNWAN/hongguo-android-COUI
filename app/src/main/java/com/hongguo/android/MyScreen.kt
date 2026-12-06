@@ -47,13 +47,12 @@ import io.github.suqi8.coui.kmp.icon.extended.Contacts
 import io.github.suqi8.coui.kmp.icon.extended.Delete
 import io.github.suqi8.coui.kmp.icon.extended.Favorites
 import io.github.suqi8.coui.kmp.icon.extended.Folder
+import io.github.suqi8.coui.kmp.icon.extended.Info
 import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.icon.extended.Recent
 import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.icon.extended.Theme
-import io.github.suqi8.coui.kmp.icon.extended.Update
-import io.github.suqi8.coui.kmp.preference.AppInfoPreference
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PagerFooterPreference
 import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
@@ -118,6 +117,9 @@ internal fun MyScreen(
     accountSignedIn: Boolean = false,
 ) {
     val openSettings = { model.selectTab(AppTab.SETTINGS) }
+    // 关于软件 and 软件更新 are one merged page; its single entry in the menu below
+    // is 关于软件, opening that page (the update flow lives on the page itself).
+    val openAbout = { updateModel.showUpdateDialog() }
     val openLocalFavorites = { model.selectTab(AppTab.LOCAL_FAVORITES) }
 
     val navClearance = LocalNavClearance.current
@@ -145,9 +147,8 @@ internal fun MyScreen(
     }
     val menu: @Composable (Modifier) -> Unit = { menuModifier ->
         MyMainMenuCard(
-            updateState = updateState,
             onSettings = openSettings,
-            onQuickUpdate = updateModel::checkForUpdates,
+            onAbout = openAbout,
             modifier = menuModifier,
         )
     }
@@ -516,9 +517,8 @@ private fun BentoStatTile(
 
 @Composable
 private fun MyMainMenuCard(
-    updateState: UpdateUiState,
     onSettings: () -> Unit,
-    onQuickUpdate: () -> Unit,
+    onAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = COUITheme.colorScheme
@@ -533,47 +533,22 @@ private fun MyMainMenuCard(
             )
         }
         item {
-            val badge = updateStatusBadge(updateState)
-            ArrowPreference(
-                title = stringResource(R.string.settings_software_update),
-                modifier = Modifier.testTag("update_check"),
-                startAction = { SettingsGlyph(COUIIcons.Update, colors.primaryText) },
-                endActions = {
-                    if (updateState.checking) {
-                        CircularProgressIndicator(
-                            size = 16.dp,
-                            strokeWidth = 2.dp,
-                            colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = colors.primary),
-                        )
-                    } else if (badge != null) {
-                        Surface(shape = CircleShape, color = colors.containerRed, modifier = Modifier.testTag("my_update_badge")) {
-                            Text(
-                                text = badge,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                color = colors.primaryText,
-                                style = COUITheme.textStyles.bodyXS,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                },
-                onClick = onQuickUpdate,
+            // The merged page's single entry is 关于软件 (round 5 reversal: round 4
+            // kept the 软件更新 entry and dropped this one). The entry opens the
+            // merged 关于/更新 page — titled 关于软件, with the whole update flow
+            // on it — and the update-available snackbar still deep-links to the
+            // same page. The old 软件更新 row (with its status badge) is gone, so
+            // the page has exactly one door, named after what the page is called.
+            SettingsEntry(
+                title = stringResource(R.string.settings_about),
+                icon = COUIIcons.Info,
+                tint = colors.tips,
+                value = "v${BuildConfig.VERSION_NAME}",
+                tag = "my_about",
+                onClick = onAbout,
             )
         }
-        // No 关于软件 entry here: since the two pages merged, the merged page keeps a
-        // single entry — 软件更新 above. The about content itself still lives at the
-        // bottom of that page (AboutSoftwareSection).
     }
-}
-
-@Composable
-private fun updateStatusBadge(state: UpdateUiState): String? = when {
-    state.downloading -> state.downloadProgress?.let { "${(it.coerceIn(0f, 1f) * 100).toInt()}%" } ?: stringResource(R.string.settings_update_downloading)
-    state.downloadedFile != null && state.update != null -> stringResource(R.string.settings_update_install_ready)
-    state.update != null -> stringResource(R.string.settings_update_available, state.update.versionName)
-    else -> null
 }
 
 @Composable
@@ -1168,22 +1143,48 @@ private fun CacheItemRow(
 }
 
 /**
- * The 关于软件 content, hosted by the 软件更新 page since the two pages merged: the app
- * info preference and the 开源信息 group, unchanged in entries and behaviour. The
- * "about_screen" tag moved with the content so existing tests keep finding it.
+ * The 关于软件 content, hosted at the bottom of the merged 关于软件 page since the
+ * two pages merged: the app identity block and the 开源信息 group, unchanged in
+ * entries and behaviour. The "about_screen" tag moved with the content so
+ * existing tests keep finding it.
  */
 @Composable
 internal fun AboutSoftwareSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val colors = COUITheme.colorScheme
+    val styles = COUITheme.textStyles
     Column(modifier = modifier.testTag("about_screen")) {
-        // No app icon in the header: the update page's hero card already carries the
-        // brand artwork above this section, and the two marks stacked on one page
-        // read as a duplicate. Name and version stay.
-        AppInfoPreference(
-            appName = stringResource(R.string.settings_about_app_name),
-            appVersion = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-            modifier = Modifier.testTag("about_app_info"),
-        )
+        // The identity block: app name over version, centered — the ColorOS about
+        // header's arrangement, composed for a section in the middle of a page
+        // rather than the top of a standalone about page. It deliberately does
+        // not use AppInfoPreference: that component's icon-less mode still
+        // reserves the removed icon's 42.dp top margin (its IconTopMargin is
+        // applied to the name when no icon is passed), which is exactly the
+        // orphaned gap this section was left with when the app icon came out in
+        // round 4. The block keeps the component's own text styles and colors
+        // (headlineM name over bodyXS version, labelPrimary / labelSecondary —
+        // AppInfoPreferenceDefaults' palette) with spacing chosen for this
+        // section: 24.dp above the name, 4.dp between name and version, 20.dp
+        // below before the first group, so the block reads as a designed header
+        // in the page's rhythm instead of text floating in the icon's hole.
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 20.dp).testTag("about_app_info"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.settings_about_app_name),
+                style = styles.headlineM,
+                color = colors.labelPrimary,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                style = styles.bodyXS,
+                color = colors.labelSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         SettingsGroup(title = stringResource(R.string.settings_about_open_source)) {
             item {
                 ArrowPreference(
