@@ -1,5 +1,14 @@
 package com.hongguo.android
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import com.hongguo.android.ui.AnimatedIconSwap
+import com.hongguo.android.ui.AnimatedLoadingSwap
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.CouiBackButton
 import com.hongguo.android.ui.coui.CouiScreenHost
 import com.hongguo.android.ui.coui.topBarColor
@@ -115,6 +124,71 @@ internal fun CinemaDetailScreen(
     }
 }
 
+/**
+ * The detail hero's ambient backdrop: gradient base, the cover blurred at
+ * 28dp, and the vignette that melts it into the page background. One shared
+ * implementation for its two placements (round 15): inside the hero list
+ * item, and as the fixed overscroll extension behind the list in the info
+ * pane — the two must render identically, anchored at the same page-top
+ * position, or a seam would show where they meet. The blur itself is
+ * unchanged (28dp RenderEffect, same scale headroom): this round extends
+ * WHERE the hero's visual reaches, never downgrades what it looks like.
+ */
+@Composable
+private fun DetailAmbientBackdrop(
+    coverUrl: String,
+    coverRequest: ImageRequest?,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.clip(RoundedCornerShape(0.dp))) {
+        val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.24f
+                    scaleY = 1.24f
+                }
+                .blur(28.dp)
+        } else {
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.18f
+                    scaleY = 1.18f
+                    alpha = 0.55f
+                }
+        }
+        Box(
+            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+                COUITheme.colorScheme.containerRed,
+                COUITheme.colorScheme.backgroundWithCard,
+            ))),
+        )
+        if (coverUrl.isNotBlank()) {
+            AsyncImage(
+                model = coverRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = blurModifier,
+            )
+        }
+        // Soft ambient vignette & seamless bottom melt into the current theme background.
+        // The vignette itself is pure black over the photo (a photo scrim, not UI chrome),
+        // so it stays black in both themes; only its bottom stop follows the theme.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.36f),
+                        0.48f to Color.Black.copy(alpha = 0.16f),
+                        1.0f to COUITheme.colorScheme.backgroundWithCard,
+                    ),
+                ),
+        )
+    }
+}
+
 @Composable
 private fun CinemaDetailContent(
     state: HongguoUiState,
@@ -137,7 +211,7 @@ private fun CinemaDetailContent(
     val coverUrl = coverCandidates.firstOrNull { it !in failedCoverUrls }.orEmpty()
     val coverContext = LocalContext.current
     val coverRequest = remember(coverContext, coverUrl) {
-        coverUrl.takeIf(String::isNotEmpty)?.let { ImageRequest.Builder(coverContext).data(it).crossfade(true).build() }
+        coverUrl.takeIf(String::isNotEmpty)?.let { ImageRequest.Builder(coverContext).data(it).crossfade(AppMotion.ImageCrossfadeMillis).build() }
     }
     var posterLoaded by remember(card.id, coverUrl) { mutableStateOf(false) }
     val title = detail?.title?.takeIf { it.isNotBlank() } ?: card.title
@@ -188,6 +262,21 @@ private fun CinemaDetailContent(
         // blurs sample the host's layer. Recording this scrolling column into a backdrop
         // nobody consumed made pull-downs surface blank frames instead of the page.
         Box(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard)) {
+            // Overscroll extension (round 15): the hero's ambient backdrop lives
+            // inside the scrolling list, so pulling the page down used to expose
+            // the pane's plain light background above it — a white slab over the
+            // hero. This fixed copy of the same backdrop (DetailAmbientBackdrop,
+            // same height, same page-top anchor) sits behind the list: at rest
+            // the in-list backdrop covers it exactly; on a pull-down the strip
+            // it uncovers shows the hero's own blurred continuation instead of
+            // white. Scrolled up it can only ever peek through the 16dp gaps
+            // right below the hero, where its gradient has already melted into
+            // the page background color.
+            DetailAmbientBackdrop(
+                coverUrl = coverUrl,
+                coverRequest = coverRequest,
+                modifier = Modifier.fillMaxWidth().height(backdropHeight),
+            )
             CouiLazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -201,58 +290,11 @@ private fun CinemaDetailContent(
                 item(key = "hero") {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         // Ambient blurred backdrop running edge-to-edge under the transparent status bar
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(backdropHeight)
-                                .clip(RoundedCornerShape(0.dp)),
-                        ) {
-                            val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        scaleX = 1.24f
-                                        scaleY = 1.24f
-                                    }
-                                    .blur(28.dp)
-                            } else {
-                                Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        scaleX = 1.18f
-                                        scaleY = 1.18f
-                                        alpha = 0.55f
-                                    }
-                            }
-                            Box(
-                                Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-                                    COUITheme.colorScheme.containerRed,
-                                    COUITheme.colorScheme.backgroundWithCard,
-                                ))),
-                            )
-                            if (coverUrl.isNotBlank()) {
-                                AsyncImage(
-                                    model = coverRequest,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = blurModifier,
-                                )
-                            }
-                            // Soft ambient vignette & seamless bottom melt into the current theme background.
-                            // The vignette itself is pure black over the photo (a photo scrim, not UI chrome),
-                            // so it stays black in both themes; only its bottom stop follows the theme.
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            0.0f to Color.Black.copy(alpha = 0.36f),
-                                            0.48f to Color.Black.copy(alpha = 0.16f),
-                                            1.0f to COUITheme.colorScheme.backgroundWithCard,
-                                        ),
-                                    ),
-                            )
-                        }
+                        DetailAmbientBackdrop(
+                            coverUrl = coverUrl,
+                            coverRequest = coverRequest,
+                            modifier = Modifier.fillMaxWidth().height(backdropHeight),
+                        )
 
                         // Foreground A1 Hero: Left uncut vertical poster + Right title, single-line meta & 2+1 stats bento
                         Row(
@@ -390,24 +432,53 @@ private fun CinemaDetailContent(
                 if (!wide) detailLoadState(state, model)
 
                 if (detail != null) {
+                    // Section appearance (round 15): these sections materialize
+                    // asynchronously when the detail payload lands — 相关作品
+                    // used to pop in within one frame and shove the episode
+                    // grid down mid-scroll, which the round-13 recording reads
+                    // as the detail page's internal "ghosting". They now fade
+                    // in on the shared fade tier (a single translucent layer
+                    // over the opaque page background — never two contents in
+                    // the same pixels) while the items below glide to their
+                    // new positions on the shared placement spring instead of
+                    // being shoved. Items present at first composition do not
+                    // animate; only later arrivals do.
                     if (detail.summary.isNotBlank()) {
                         item(key = "summary") {
                             DetailSummary(
                                 detail.summary, summaryExpanded, { summaryExpanded = !summaryExpanded },
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = AppMotion.fadeSpec(),
+                                    placementSpec = AppMotion.springSpec(),
+                                    fadeOutSpec = AppMotion.fadeSpec(),
+                                ).padding(horizontal = 16.dp),
                             )
                         }
                     }
 
                     if (state.related.isNotEmpty()) {
                         item(key = "related") {
-                            RelatedWorksSection(state, model, accountModel, horizontalPadding = 16)
+                            Box(
+                                Modifier.animateItem(
+                                    fadeInSpec = AppMotion.fadeSpec(),
+                                    placementSpec = AppMotion.springSpec(),
+                                    fadeOutSpec = AppMotion.fadeSpec(),
+                                ),
+                            ) {
+                                RelatedWorksSection(state, model, accountModel, horizontalPadding = 16)
+                            }
                         }
                     }
 
                     if (detail.cast.isNotEmpty()) {
                         item(key = "cast") {
-                            Box(Modifier.padding(horizontal = 16.dp)) {
+                            Box(
+                                Modifier.animateItem(
+                                    fadeInSpec = AppMotion.fadeSpec(),
+                                    placementSpec = AppMotion.springSpec(),
+                                    fadeOutSpec = AppMotion.fadeSpec(),
+                                ).padding(horizontal = 16.dp),
+                            ) {
                                 CastSection(detail.cast)
                             }
                         }
@@ -576,8 +647,9 @@ private fun DetailActions(
         // Button (the library component for the ColorOS control), not a clickable
         // Surface: same fills, busy spinner and label; the 1.dp outline the Surface
         // carried is kept as a border over the Button's capsule.
+        val favoriteHaptics = rememberAppHaptics()
         Button(
-            onClick = { model.toggleFavorite(card) },
+            onClick = { favoriteHaptics(AppHaptic.Tap); model.toggleFavorite(card) },
             enabled = !busy,
             colors = ButtonDefaults.buttonColors(
                 color = if (favorite) COUITheme.colorScheme.containerRed else COUITheme.colorScheme.cardBackground,
@@ -591,30 +663,44 @@ private fun DetailActions(
                 .testTag("favorite_toggle")
                 .semantics { contentDescription = favoriteLabel },
         ) {
-            if (busy) {
-                CircularProgressIndicator(
-                    colors = ProgressIndicatorDefaults.loadingViewColors(
-                        foregroundColor = favoriteColor, backgroundColor = Color.Transparent,
-                    ),
-                    strokeWidth = 2.dp,
-                    size = 18.dp,
-                )
-            } else {
-                Icon(
-                    imageVector = if (favorite) COUIIcons.FavoritesFill else COUIIcons.Favorites,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = favoriteColor,
+            // 图标 ↔ 转圈与收藏状态互换都走第十三轮的共享状态切换规格（StateSwap.kt），
+            // 不再硬换；文字标签同档淡化。忙碌 / 核对 / 收藏三态与文案一字未动。
+            AnimatedLoadingSwap(
+                loading = busy,
+                spinner = {
+                    CircularProgressIndicator(
+                        colors = ProgressIndicatorDefaults.loadingViewColors(
+                            foregroundColor = favoriteColor, backgroundColor = Color.Transparent,
+                        ),
+                        strokeWidth = 2.dp,
+                        size = 18.dp,
+                    )
+                },
+                content = {
+                    AnimatedIconSwap(favorite) { fav ->
+                        Icon(
+                            imageVector = if (fav) COUIIcons.FavoritesFill else COUIIcons.Favorites,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = if (fav) COUITheme.colorScheme.primaryText else COUITheme.colorScheme.labelPrimary,
+                        )
+                    }
+                },
+            )
+            Spacer(Modifier.width(5.dp))
+            AnimatedContent(
+                targetState = if (uncertain) "核对" else if (favorite) "已收藏" else "收藏",
+                transitionSpec = { fadeIn(AppMotion.stateFadeSpec()) togetherWith fadeOut(AppMotion.stateFadeSpec()) },
+                label = "favoriteToggleLabel",
+            ) { label ->
+                Text(
+                    text = label,
+                    color = favoriteColor,
+                    style = COUITheme.textStyles.bodyM,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                 )
             }
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = if (uncertain) "核对" else if (favorite) "已收藏" else "收藏",
-                color = favoriteColor,
-                style = COUITheme.textStyles.bodyM,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
         }
     }
 }
@@ -679,7 +765,16 @@ private fun LazyListScope.detailEpisodes(
 
     item(key = "episode_header") {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            // Placement spring only, no fades (round 15): the header and the
+            // grid glide when a section appears above them, but a range/sort
+            // switch swaps the rows' content hard — fading rows out and in at
+            // the same grid slots would cross-fade two episode grids in the
+            // same pixels, the exact double-exposure this round removes.
+            modifier = Modifier.animateItem(
+                fadeInSpec = null,
+                placementSpec = AppMotion.springSpec(),
+                fadeOutSpec = null,
+            ).fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -733,7 +828,11 @@ private fun LazyListScope.detailEpisodes(
     val activeIndices = ranges.getOrElse(currentRange) { emptyList() }
     items(activeIndices.chunked(6), key = { "ep_row_${it.first()}_$reverseOrder" }) { row ->
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.animateItem(
+                fadeInSpec = null,
+                placementSpec = AppMotion.springSpec(),
+                fadeOutSpec = null,
+            ).fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             row.forEach { index ->
@@ -789,7 +888,7 @@ private fun DetailPosterLightbox(url: String, title: String, onDismiss: () -> Un
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(true).build(),
+                    model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(AppMotion.ImageCrossfadeMillis).build(),
                     contentDescription = "$title 原图海报",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
@@ -849,7 +948,7 @@ internal fun CastSection(cast: List<CastMember>) {
                     ) {
                         if (member.avatar.isNotBlank()) {
                             AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current).data(member.avatar).crossfade(true).build(),
+                                model = ImageRequest.Builder(LocalContext.current).data(member.avatar).crossfade(AppMotion.ImageCrossfadeMillis).build(),
                                 contentDescription = member.name,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize().clip(CircleShape),
