@@ -210,8 +210,25 @@ class MainActivity : ComponentActivity() {
                                 var capsuleHeight by remember(density) { mutableStateOf(0.dp) }
                                 val navClearance = capsuleHeight.takeIf { it > 0.dp } ?: (72.dp + bottomSafe)
                                 val screenKey = state.selectedCard?.let { "detail_${it.id}" } ?: "tab_${state.tab.name}"
-                                val navBackdrop = remember(screenKey, floatingNav) { mutableStateOf<LayerBackdrop?>(null) }
-                                val publishNavBackdrop = remember(navBackdrop) { { layer: LayerBackdrop? -> navBackdrop.value = layer } }
+                                // One shell-lifetime holder for the floating bar's backdrop (round 17).
+                                // It used to be remembered per screenKey, and every leaving page's
+                                // PublishNavBackdrop nulled it on dispose — so at the switch instant
+                                // the bar's material provider collapsed to null (or rebound to the
+                                // entering page's not-yet-recorded layer) and the capsule dropped
+                                // out of material rendering into COUI's opaque bar fill for a frame:
+                                // the black flash on tab switches. The holder now survives switches
+                                // and a dispose can no longer blank it (null publishes are ignored):
+                                // the bar keeps sampling the outgoing page's recording — cleared
+                                // over the same backgroundWithCard as every page backdrop — until
+                                // the entering page's first publish replaces it, which lands in
+                                // that page's first composition, ahead of the frame in which its
+                                // layerBackdrop node first records. This mirrors the COUI example
+                                // shell, whose MainBottomBar receives a single backdrop for the
+                                // pages under the bar rather than a per-page swap.
+                                val navBackdrop = remember { mutableStateOf<LayerBackdrop?>(null) }
+                                val publishNavBackdrop = remember(navBackdrop) {
+                                    { layer: LayerBackdrop? -> if (layer != null) navBackdrop.value = layer }
+                                }
                                 Row(Modifier.fillMaxSize()) {
                                 // The rail used to pop in and out with the page state; it now slides from
                                 // the start edge on the shared spring, so the content column breathes
