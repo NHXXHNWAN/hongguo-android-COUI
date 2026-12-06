@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -23,6 +24,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -58,6 +60,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.AppearFade
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.CouiBackButton
 import com.hongguo.android.ui.coui.couiVerticalScroll
 import com.hongguo.android.ui.coui.topBarGlow
@@ -76,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -87,6 +94,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -96,10 +104,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -147,38 +159,81 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
+/** One inline run of note text; [bold] comes from a `**…**` span in the source. */
+internal data class ReleaseNoteSpan(val text: String, val bold: Boolean = false)
+
+/** A structural block of a changelog section, parsed from the manifest's Markdown notes. */
+internal sealed interface ReleaseNoteBlock {
+    data class Paragraph(val spans: List<ReleaseNoteSpan>) : ReleaseNoteBlock
+    data class Bullet(val spans: List<ReleaseNoteSpan>) : ReleaseNoteBlock
+
+    /** A `---` rule in the source: rendered as a real divider, never as literal text. */
+    data object Divider : ReleaseNoteBlock
+}
+
 internal data class ReleaseNoteSection(
     val title: String?,
-    val items: List<String>,
+    val blocks: List<ReleaseNoteBlock>,
 )
 
-/** Parses Markdown changelog headings (### 新增 / ### 优化 / ### 修复) into structured display groups. */
+/** Splits one line of note text into plain / bold runs at `**` markers. An unmatched marker stays literal. */
+internal fun parseNoteSpans(text: String): List<ReleaseNoteSpan> {
+    if (!text.contains("**")) return listOf(ReleaseNoteSpan(text))
+    val spans = mutableListOf<ReleaseNoteSpan>()
+    var index = 0
+    var bold = false
+    while (index < text.length) {
+        val marker = text.indexOf("**", index)
+        if (marker < 0) {
+            spans += ReleaseNoteSpan(text.substring(index), bold)
+            break
+        }
+        if (marker > index) spans += ReleaseNoteSpan(text.substring(index, marker), bold)
+        bold = !bold
+        index = marker + 2
+    }
+    // A trailing unmatched "**" opened a span that never closes: fold it back to plain text.
+    if (bold && spans.isNotEmpty()) {
+        val last = spans.last()
+        spans[spans.lastIndex] = ReleaseNoteSpan("**" + last.text, bold = false)
+    }
+    return spans.filter { it.text.isNotEmpty() }.ifEmpty { listOf(ReleaseNoteSpan(text)) }
+}
+
+/**
+ * Parses the manifest's Markdown changelog into structured sections: `#`/`##`/`###`
+ * headings open sections (a heading with no blocks under it — the document's own
+ * `# 标题` line — is dropped), `-`/`*`/`•` lines become bullets, a `---` rule becomes
+ * a [ReleaseNoteBlock.Divider] instead of leaking into the page as literal dashes,
+ * `**bold**` becomes bold runs, and every other line is a paragraph. Plain notes
+ * without any Markdown still parse: one untitled section of paragraphs.
+ */
 internal fun parseUpdateNotes(raw: String): List<ReleaseNoteSection> {
     if (raw.isBlank()) return emptyList()
     val sections = mutableListOf<ReleaseNoteSection>()
     var currentTitle: String? = null
-    val currentItems = mutableListOf<String>()
+    val currentBlocks = mutableListOf<ReleaseNoteBlock>()
 
     fun flush() {
-        if (currentItems.isNotEmpty()) {
-            sections += ReleaseNoteSection(currentTitle, currentItems.toList())
-            currentItems.clear()
+        if (currentBlocks.isNotEmpty()) {
+            sections += ReleaseNoteSection(currentTitle, currentBlocks.toList())
+            currentBlocks.clear()
         }
     }
 
     raw.lineSequence().forEach { line ->
         val trimmed = line.trim()
         if (trimmed.isEmpty()) return@forEach
-        if (trimmed.startsWith("#")) {
-            flush()
-            currentTitle = trimmed.trimStart('#').trim().ifEmpty { null }
-        } else {
-            val cleaned = trimmed
-                .removePrefix("- ")
-                .removePrefix("* ")
-                .removePrefix("• ")
-                .trim()
-            if (cleaned.isNotEmpty()) currentItems += cleaned
+        when {
+            trimmed.startsWith("#") -> {
+                flush()
+                currentTitle = trimmed.trimStart('#').trim().ifEmpty { null }
+            }
+            trimmed.length >= 3 && (trimmed.all { it == '-' } || trimmed.all { it == '*' } || trimmed.all { it == '_' }) ->
+                currentBlocks += ReleaseNoteBlock.Divider
+            trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ") ->
+                currentBlocks += ReleaseNoteBlock.Bullet(parseNoteSpans(trimmed.substring(2).trim()))
+            else -> currentBlocks += ReleaseNoteBlock.Paragraph(parseNoteSpans(trimmed))
         }
     }
     flush()
@@ -240,6 +295,27 @@ private fun UpdatePageContent(
     onDismiss: () -> Unit,
 ) {
     val colors = COUITheme.colorScheme
+    // 成败触感（第十三轮，触感表 Success / Failure 两档）：检查结束且发现新版本、
+    // 或下载完成 → Success；检查以错误收尾 → Failure。只在状态沿上触发一次，
+    // 页面打开时若已在检查中不补震。
+    val outcomeHaptics = rememberAppHaptics()
+    var wasChecking by remember { mutableStateOf(false) }
+    LaunchedEffect(state.checking) {
+        if (wasChecking && !state.checking) {
+            when {
+                state.error != null -> outcomeHaptics(AppHaptic.Failure)
+                state.update != null -> outcomeHaptics(AppHaptic.Success)
+            }
+        }
+        wasChecking = state.checking
+    }
+    var wasDownloading by remember { mutableStateOf(false) }
+    LaunchedEffect(state.downloading) {
+        if (wasDownloading && !state.downloading && state.downloadedFile != null) {
+            outcomeHaptics(AppHaptic.Success)
+        }
+        wasDownloading = state.downloading
+    }
     val readOnlyRelease = state.publishedRelease?.takeUnless { state.canInstallOfficialUpdates }
     val displayedRelease = state.update ?: readOnlyRelease
     val sections = remember(displayedRelease?.notes) { parseUpdateNotes(displayedRelease?.notes.orEmpty()) }
@@ -272,9 +348,34 @@ private fun UpdatePageContent(
     // changelog card and the bottom action have risen in. A page reopened with a download
     // already running or finished skips straight to the settled presentation.
     var phase by remember { mutableIntStateOf(0) }
-    LaunchedEffect(target?.versionCode, state.downloading, state.downloadedFile != null) {
+    // Set when the user backs out of the expanded presentation (round 10): the
+    // phase machine then runs the expansion choreography in reverse — same
+    // stages, same springs — instead of leaving the page. A fresh check (or a
+    // different target) clears it, so a later find expands again.
+    var collapsed by remember { mutableStateOf(false) }
+    LaunchedEffect(state.checking) { if (state.checking) collapsed = false }
+    LaunchedEffect(target?.versionCode, state.downloading, state.downloadedFile != null, collapsed) {
         when {
-            target == null -> phase = 0
+            target == null -> {
+                phase = 0
+                collapsed = false
+            }
+            collapsed -> {
+                // The expansion, reversed stage by stage: the changelog card
+                // settles back down (its exit slide), the hero contracts on the
+                // expansion spring while the artwork treatment crossfades home,
+                // then the digits flip back to the installed version as State
+                // 1's own elements fade back in. No stage is an instant cut.
+                if (phase >= 3) {
+                    phase = 2
+                    delay(360)
+                }
+                if (phase >= 2) {
+                    phase = 1
+                    delay(540)
+                }
+                phase = 0
+            }
             state.downloading || state.downloadedFile != null -> phase = 3
             phase == 0 -> {
                 phase = 1
@@ -286,9 +387,19 @@ private fun UpdatePageContent(
         }
     }
     val expanded = phase >= 2
+    // The morph's motion language (round 10): every size/position value the
+    // expansion drives — the full-bleed settle, the hero's height, inset,
+    // radius and shift, the panel's rise — runs on one spring family
+    // (stiffness MediumLow, damping .9: a lively, near-critical settle with no
+    // visible bounce) instead of matched-duration tweens all ending on the
+    // same frame, which is what made the recorded transition read as two
+    // pictures dissolving through each other. The phases above sequence WHEN
+    // each stage starts; the springs decide HOW each stage moves, in both
+    // directions — the collapse reuses the same values, so it settles with
+    // the same physics instead of rewinding a tween.
     val expansion by animateFloatAsState(
         if (expanded) 1f else 0f,
-        tween(560, easing = FastOutSlowInEasing), label = "update expansion",
+        AppMotion.springSpec(), label = "update expansion",
     )
     val showFooter = !state.checking && (state.error != null || state.downloading || state.downloadedFile != null ||
         state.installPermissionRequired || (phase >= 3 && state.update != null))
@@ -301,7 +412,18 @@ private fun UpdatePageContent(
         showMenu = false
         showRoutes = false
     }
-    BackHandler(enabled = active) { if (showMenu) closeMenu() else onDismiss() }
+    // Back is staged (round 10): an open menu closes first, then the expanded
+    // presentation collapses back to State 1, and only State 1's back leaves
+    // the page. The system back gesture and the toolbar's back button share
+    // this one handler, so both affordances behave identically.
+    fun handleBack() {
+        when {
+            showMenu -> closeMenu()
+            phase >= 2 -> collapsed = true
+            else -> onDismiss()
+        }
+    }
+    BackHandler(enabled = active) { handleBack() }
     val barTint by animateColorAsState(
         if (expanded) Color.White else colors.labelPrimary,
         tween(420), label = "update bar tint",
@@ -341,7 +463,7 @@ private fun UpdatePageContent(
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     CouiBackButton(
-                        onClick = onDismiss,
+                        onClick = ::handleBack,
                         modifier = Modifier.testTag("coui_back"),
                         tint = barTint,
                         description = stringResource(R.string.update_back),
@@ -377,19 +499,19 @@ private fun UpdatePageContent(
             val heroExpandedHeight = (maxHeight * .44f).coerceIn(250.dp, 430.dp)
             val heroHeight by animateDpAsState(
                 if (expanded) heroExpandedHeight else 300.dp,
-                tween(560, easing = FastOutSlowInEasing), label = "update hero height",
+                AppMotion.springSpec(), label = "update hero height",
             )
             val heroInset by animateDpAsState(
                 if (expanded) 0.dp else 16.dp,
-                tween(560, easing = FastOutSlowInEasing), label = "update hero inset",
+                AppMotion.springSpec(), label = "update hero inset",
             )
             val heroRadius by animateDpAsState(
                 if (expanded) 0.dp else 28.dp,
-                tween(560, easing = FastOutSlowInEasing), label = "update hero radius",
+                AppMotion.springSpec(), label = "update hero radius",
             )
             val heroShift by animateDpAsState(
                 if (phase >= 3) (-16).dp else 0.dp,
-                tween(430, easing = FastOutSlowInEasing), label = "update hero shift",
+                AppMotion.springSpec(), label = "update hero shift",
             )
             val blurHeightLimit = with(density) { maxHeight.roundToPx() }
             val bottomSpace = if (showFooter) with(density) { footerHeight.toDp() }.coerceAtLeast(84.dp)
@@ -431,26 +553,34 @@ private fun UpdatePageContent(
                     }
                     AnimatedVisibility(
                         visible = phase >= 3 && displayedRelease != null,
-                        enter = slideInVertically(tween(430, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(320)),
-                        exit = fadeOut(tween(120)),
+                        enter = slideInVertically(AppMotion.offsetSpring()) { it / 3 } + fadeIn(tween(320)),
+                        exit = slideOutVertically(AppMotion.offsetSpring()) { it / 3 } + fadeOut(tween(160)),
                     ) {
                         Box(Modifier.offset(y = (-16).dp)) {
                             UpdateInfoPanel(state, displayedRelease, sections, model, artwork, blurHeightLimit)
                         }
                     }
-                    // The merged 关于软件 content closes the page in both states. Over the
-                    // aurora it sits on a theme sheet so its rows keep their contrast; on
-                    // State 1's plain background the sheet is the page background itself.
-                    Box(
-                        Modifier.fillMaxWidth().padding(top = if (expanded) 4.dp else 26.dp)
-                            .then(
-                                if (expanded) Modifier.background(colors.backgroundWithCard, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                                else Modifier,
-                            )
-                            .padding(top = if (expanded) 10.dp else 0.dp),
-                        contentAlignment = Alignment.TopCenter,
+                    // The merged 关于软件 content closes State 1 only (round 10):
+                    // the identity block and its open-source group belong to the
+                    // resting About page, not to the found-update presentation.
+                    // It is sequenced out during phase 1 — the in-card morph's
+                    // 720ms dwell is longer than its 260ms fade, so it is fully
+                    // gone before the card starts expanding at phase 2 instead
+                    // of crossfading against the rising changelog card (one of
+                    // the ghost layers in the user's recording), and in the
+                    // settled expanded state it is not composed at all: no
+                    // leftover sheet, no blank rounded block.
+                    AnimatedVisibility(
+                        visible = phase == 0,
+                        enter = fadeIn(tween(200)),
+                        exit = fadeOut(tween(260)),
                     ) {
-                        AboutSoftwareSection(Modifier.widthIn(max = UpdateWidth).fillMaxWidth())
+                        Box(
+                            Modifier.fillMaxWidth().padding(top = 26.dp),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            AboutSoftwareSection(Modifier.widthIn(max = UpdateWidth).fillMaxWidth())
+                        }
                     }
                 }
             }
@@ -458,8 +588,8 @@ private fun UpdatePageContent(
             AnimatedVisibility(
                 visible = showFooter,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                enter = slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(240)),
-                exit = fadeOut(tween(100)),
+                enter = slideInVertically(AppMotion.offsetSpring()) { it } + fadeIn(tween(240)),
+                exit = slideOutVertically(AppMotion.offsetSpring()) { it } + fadeOut(tween(140)),
             ) {
                 UpdateActions(
                     state, model, activity,
@@ -500,7 +630,7 @@ private fun UpdateHeroCard(
     val heroVersion = if (phase >= 1 && target != null) updateHeroVersion(target.versionName) else updateHeroVersion()
     val treatment by animateFloatAsState(
         if (phase >= 1) 1f else 0f,
-        tween(520, easing = FastOutSlowInEasing), label = "update artwork treatment",
+        AppMotion.springSpec(), label = "update artwork treatment",
     )
     val digitColor by animateColorAsState(
         if (phase >= 1) Color.White else UpdateDigitWarm,
@@ -508,7 +638,7 @@ private fun UpdateHeroCard(
     )
     val digitSize by animateFloatAsState(
         if (phase >= 2) 56f else 64f,
-        tween(560, easing = FastOutSlowInEasing), label = "update digit size",
+        AppMotion.springSpec(), label = "update digit size",
     )
     // In State 1 the inset card is the page's check-for-updates surface: tapping it
     // runs the same check as the menu's 重新检查更新 item, with COUI haptic feedback.
@@ -856,11 +986,15 @@ private fun MorphVersionText(version: String, fontSize: TextUnit, color: Color, 
     Row(
         modifier = modifier
             .graphicsLayer {
-                val scale = 1f + 0.05f * wave
+                val scale = 1f + 0.025f * wave
                 scaleX = scale
                 scaleY = scale
             }
-            .blur((5f * wave).dp),
+            // The pulse stays a hint, not a smear (round 10): at the old 5dp
+            // peak the flipping digits blurred into their successors and read
+            // on recordings as the old and new numbers ghosting through each
+            // other. 2dp softens the flip without doubling the glyphs.
+            .blur((2f * wave).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         version.forEach { ch -> FlipDigit(ch, fontSize, color) }
@@ -904,12 +1038,21 @@ private fun UpdateStateOneDetails(
         // found / up-to-date / failed). This block used to repeat state.status
         // here, so the same state showed twice on one screen.
         if (state.error != null) {
-            // The error block keeps its night-card styling (its texts are written for it)
-            // as a dark card on State 1's plain background.
-            Box(
-                Modifier.fillMaxWidth().padding(top = 16.dp).clip(UpdatePanelShape)
-                    .background(UpdatePanelTint).padding(horizontal = 18.dp, vertical = 18.dp),
-            ) { UpdateError(state, model) }
+            // The error card follows the page theme (round 10): it used to keep
+            // its night styling unconditionally, which in the light theme put a
+            // solid black block on State 1's plain background. The dark theme
+            // keeps the night tint; the light theme gets the theme's card
+            // surface with themed text and buttons. (The copy of this block in
+            // State 2's panel floats over the aurora and stays night — see
+            // UpdateInfoPanel, which passes dark = true explicitly.)
+            val darkCard = colors.isDark
+            AppearFade {
+                Box(
+                    Modifier.fillMaxWidth().padding(top = 16.dp).clip(UpdatePanelShape)
+                        .background(if (darkCard) UpdatePanelTint else colors.cardBackground)
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                ) { UpdateError(state, model, dark = darkCard) }
+            }
         } else if (readOnlyRelease != null && target == null) {
             Text(
                 stringResource(R.string.update_published_version) + "：" + readOnlyRelease.versionName,
@@ -970,7 +1113,7 @@ private fun UpdateInfoPanel(
             Spacer(Modifier.height(14.dp))
             when {
                 state.installPermissionRequired -> Text(stringResource(R.string.update_permission_hint), style = styles.bodyS, color = Color.White)
-                state.error != null -> UpdateError(state, model)
+                state.error != null -> AppearFade { UpdateError(state, model, dark = true) }
                 else -> Text(state.status, style = styles.bodyS, color = Color.White)
             }
         }
@@ -1032,19 +1175,51 @@ private fun UpdateNoteSection(section: ReleaseNoteSection, initiallyExpanded: Bo
             exit = shrinkVertically(tween(230)) + fadeOut(tween(110)),
         ) {
             Column(Modifier.padding(top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                section.items.forEachIndexed { index, note ->
-                    if (index == 0) {
-                        Text(note, style = styles.bodyM.copy(fontSize = 16.sp, lineHeight = 24.sp),
-                            color = Color.White, fontWeight = FontWeight.SemiBold)
-                    } else {
-                        Text(note, style = styles.bodyS.copy(fontSize = 15.sp, lineHeight = 23.sp),
-                            color = Color.White.copy(alpha = .86f))
+                section.blocks.forEachIndexed { index, block ->
+                    when (block) {
+                        // The notes' own first line keeps the headline treatment the
+                        // plain-text format was designed around; in Markdown sections
+                        // the first block is a bullet, so nothing changes there —
+                        // emphasis inside Markdown comes from its **bold** runs.
+                        is ReleaseNoteBlock.Paragraph -> Text(
+                            annotatedNoteText(block.spans, headline = index == 0),
+                            style = if (index == 0) styles.bodyM.copy(fontSize = 16.sp, lineHeight = 24.sp)
+                                else styles.bodyS.copy(fontSize = 15.sp, lineHeight = 23.sp),
+                            color = if (index == 0) Color.White else Color.White.copy(alpha = .86f),
+                            fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                        is ReleaseNoteBlock.Bullet -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("•", style = styles.bodyS.copy(fontSize = 15.sp, lineHeight = 23.sp),
+                                color = Color.White.copy(alpha = .6f))
+                            Text(
+                                annotatedNoteText(block.spans, headline = false),
+                                style = styles.bodyS.copy(fontSize = 15.sp, lineHeight = 23.sp),
+                                color = Color.White.copy(alpha = .86f),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        ReleaseNoteBlock.Divider -> HorizontalDivider(
+                            color = Color.White.copy(alpha = .12f),
+                            modifier = Modifier.padding(vertical = 2.dp),
+                        )
                     }
                 }
             }
         }
     }
 }
+
+/** Builds the annotated string for one note block: bold runs (and a headline block's whole text) get the semibold span. */
+private fun annotatedNoteText(spans: List<ReleaseNoteSpan>, headline: Boolean): AnnotatedString =
+    buildAnnotatedString {
+        spans.forEach { span ->
+            if (span.bold || headline) {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(span.text) }
+            } else {
+                append(span.text)
+            }
+        }
+    }
 
 @Composable
 private fun UpdateChevron(label: String, expanded: Boolean) {
@@ -1064,6 +1239,7 @@ private fun UpdateMenu(
     onOpenRoutes: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val menuHaptics = rememberAppHaptics()
     // Dismissal follows the COUI demo / this app's account menu exactly: default
     // renderInRootScaffold (the popup registers in the root Scaffold's host) and
     // NO popupModifier. ListPopupLayout applies popupModifier to the popup's
@@ -1076,66 +1252,112 @@ private fun UpdateMenu(
         show = show, alignment = PopupPositionProvider.Align.End, onDismissRequest = onClose,
         minWidth = 176.dp,
     ) {
+        // Content-switch transition (twelfth round): the main menu and the route
+        // list used to swap instantly. The transition lives on this wrapper
+        // OUTSIDE ListPopupColumn — animateContentSize springs the panel to the
+        // new content size while the graphicsLayer replays a short fade plus a
+        // directional slide (AppMotion.MenuSwapSlide) on every switch, forward
+        // into the route list and mirrored on the way back. The rows inside the
+        // column are untouched and stay its direct children; wrapping THEM was
+        // the round-11 bug (see the note on the rows below). The popup's own
+        // open/close animation is the library's — ListPopupLayout drives it
+        // with its internal spring waves and this call site passes no
+        // animation overrides, exactly like the account menu.
+        val swapProgress = remember { Animatable(1f) }
+        var swapArmed by remember { mutableStateOf(false) }
+        val swapSign = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+        LaunchedEffect(routes) {
+            if (!swapArmed) {
+                // First composition is the opening itself; the library's enter
+                // animation covers it, so only arm the swap transition here.
+                swapArmed = true
+                return@LaunchedEffect
+            }
+            swapProgress.snapTo(0f)
+            swapProgress.animateTo(1f, AppMotion.springSpec())
+        }
+        Box(
+            Modifier
+                .animateContentSize(AppMotion.sizeSpring())
+                .clipToBounds()
+                .graphicsLayer {
+                    val progress = swapProgress.value
+                    alpha = 0.3f + 0.7f * progress.coerceIn(0f, 1f)
+                    translationX = (1f - progress) * swapSign * (if (routes) 1f else -1f) *
+                        AppMotion.MenuSwapSlide.toPx()
+                },
+        ) {
         ListPopupColumn {
             // The rows are the popup's own row component — DropdownImpl, the row
             // the COUI example app builds its ListPopupColumn menus from
             // (demo/menus/ListPopupDemo.kt, ListPopupRows) — not a hand-rolled
-            // Surface row. DropdownImpl takes no modifier, so each row's test tag
-            // rides on a wrapping Box with the row's exact bounds.
+            // Surface row. Each DropdownImpl MUST stay a direct child of
+            // ListPopupColumn: the column is a custom Layout whose measure
+            // policy reads each direct child's PopupListItemParentData (the
+            // parent data Modifier.popupListItem attaches inside DropdownImpl)
+            // to build the gesture host's selectable-row table, and the
+            // column's single pointer handler is the only path from a physical
+            // tap to a row's onClick (the row's own semantics onClick serves
+            // accessibility actions only). Any wrapper in between — this code
+            // used to wrap every row in a Box carrying its test tag — leaves
+            // the direct child's parent data null, so the row is registered as
+            // a neutral band: it renders, but gets no press mask and taps on it
+            // select nothing. That is the round-11 device bug: the text rows
+            // were dead to touch while the switch row below, which carries its
+            // own toggleable, kept working. DropdownImpl takes no modifier, so
+            // the rows carry no test tags; tests address them by text + the
+            // RadioButton role and click them with real touch input.
             if (routes) {
                 val entries = UpdateSource.entries
                 entries.forEachIndexed { index, source ->
-                    Box(Modifier.testTag("update_source_${source.name.lowercase(Locale.ROOT)}")) {
-                        DropdownImpl(
-                            item = DropdownItem(text = source.label),
-                            optionSize = entries.size,
-                            isSelected = state.source == source,
-                            index = index,
-                            enabled = !state.downloading,
-                            onSelectedIndexChange = {
-                                model.selectSource(source)
-                                onClose()
-                            },
-                        )
-                    }
+                    DropdownImpl(
+                        item = DropdownItem(text = source.label),
+                        optionSize = entries.size,
+                        isSelected = state.source == source,
+                        index = index,
+                        enabled = !state.downloading,
+                        onSelectedIndexChange = {
+                            menuHaptics(AppHaptic.Tap)
+                            model.selectSource(source)
+                            onClose()
+                        },
+                    )
                 }
             } else {
                 val menuActions = buildList {
                     if (!state.downloading) {
-                        add(Triple(stringResource(R.string.update_routes), "update_route_toggle") { onOpenRoutes() })
+                        add(stringResource(R.string.update_routes) to { onOpenRoutes() })
                         if (!state.checking) {
-                            add(Triple(stringResource(R.string.update_check), "update_check_again") {
+                            add(stringResource(R.string.update_check) to {
                                 onClose()
                                 model.checkForUpdates()
                             })
                         }
                         if (!state.checking && state.update != null && state.downloadedFile == null) {
-                            add(Triple(stringResource(R.string.update_background), "update_download_background") {
+                            add(stringResource(R.string.update_background) to {
                                 onClose()
                                 model.downloadUpdateInBackground()
                             })
                         }
                     } else {
-                        add(Triple(stringResource(R.string.update_background), "update_menu_background") {
+                        add(stringResource(R.string.update_background) to {
                             onClose()
                             model.minimizeToBackground()
                         })
-                        add(Triple(stringResource(R.string.update_cancel), "update_menu_cancel") {
+                        add(stringResource(R.string.update_cancel) to {
                             onClose()
                             model.cancelDownload()
                         })
                     }
                 }
-                menuActions.forEachIndexed { index, (label, tag, action) ->
-                    Box(Modifier.testTag(tag)) {
-                        DropdownImpl(
-                            text = label,
-                            optionSize = menuActions.size,
-                            isSelected = false,
-                            index = index,
-                            onSelectedIndexChange = { action() },
-                        )
-                    }
+                menuActions.forEachIndexed { index, (label, action) ->
+                    DropdownImpl(
+                        text = label,
+                        optionSize = menuActions.size,
+                        isSelected = false,
+                        index = index,
+                        onSelectedIndexChange = { menuHaptics(AppHaptic.Tap); action() },
+                    )
                 }
                 // The automatic-checks row is a layout row, not a menu action:
                 // DropdownItem has no trailing-control slot, and the control it
@@ -1145,29 +1367,43 @@ private fun UpdateMenu(
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.update_automatic), Modifier.weight(1f), style = COUITheme.textStyles.bodyS)
-                    Switch(state.automaticChecksEnabled, model::setAutomaticChecksEnabled, Modifier.testTag("settings_auto_update"))
+                    Switch(state.automaticChecksEnabled, { menuHaptics(AppHaptic.Toggle); model.setAutomaticChecksEnabled(it) }, Modifier.testTag("settings_auto_update"))
                 }
             }
+        }
         }
     }
 }
 
 @Composable
-private fun UpdateError(state: UpdateUiState, model: UpdateViewModel) {
+private fun UpdateError(state: UpdateUiState, model: UpdateViewModel, dark: Boolean = true) {
+    val colors = COUITheme.colorScheme
     val styles = COUITheme.textStyles
     val message = state.error ?: return
     var showDetails by rememberSaveable(message) { mutableStateOf(false) }
     val fallback = if (state.source == UpdateSource.PROXY_PRIMARY) UpdateSource.PROXY_BACKUP else UpdateSource.PROXY_PRIMARY
+    // Text colors are parameterized by the surface the block sits on (round 10):
+    // white on the night surfaces (State 2's aurora panel, State 1 in dark
+    // theme), theme labels on State 1's light card. Nothing here is hard-coded
+    // white any more, so the light card never renders white-on-white.
+    val titleColor = if (dark) Color.White else colors.labelPrimary
+    val detailColor = if (dark) Color.White.copy(alpha = .85f) else colors.labelSecondary
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(state.status.ifBlank { stringResource(R.string.update_failed) }, style = styles.bodyS, color = Color.White)
-        if (showDetails) Text(message, style = styles.bodyS, color = Color.White.copy(alpha = .85f))
+        Text(state.status.ifBlank { stringResource(R.string.update_failed) }, style = styles.bodyS, color = titleColor)
+        if (showDetails) Text(message, style = styles.bodyS, color = detailColor)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            UpdateButton(stringResource(R.string.update_fallback, fallback.label), "update_switch_route", Modifier.weight(1f), primary = false) {
+            // The label is the user's chosen short form ("更新线路", round 10) so
+            // it sits evenly next to 查看详情 instead of wrapping to two lines.
+            // The behaviour is unchanged: selectSource switches the route and —
+            // because an error state has no update yet — immediately re-runs
+            // the check on the new route (see UpdateViewModel.selectSource);
+            // with an update already found it retries the download instead.
+            UpdateButton(stringResource(R.string.update_fallback), "update_switch_route", Modifier.weight(1f), primary = false, dark = dark) {
                 model.selectSource(fallback)
                 if (state.update != null) model.downloadUpdate()
             }
             UpdateButton(stringResource(if (showDetails) R.string.update_hide_details else R.string.update_view_details),
-                "update_error_details", Modifier.weight(1f), primary = false) { showDetails = !showDetails }
+                "update_error_details", Modifier.weight(1f), primary = false, dark = dark) { showDetails = !showDetails }
         }
     }
 }
@@ -1185,15 +1421,33 @@ private fun UpdateActions(state: UpdateUiState, model: UpdateViewModel, activity
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            when {
-                state.downloading -> UpdateDownloadActions(state, model)
-                state.installPermissionRequired -> UpdateButton(stringResource(R.string.update_allow_install), "update_permission") { model.openInstaller(activity) }
-                state.downloadedFile != null -> UpdateButton(stringResource(R.string.update_install), "update_install") { model.openInstaller(activity) }
-                state.error != null -> UpdateButton(stringResource(if (state.update != null) R.string.update_redownload else R.string.update_retry), "update_retry") {
-                    if (state.update != null) model.downloadUpdate() else model.checkForUpdates()
-                }
-                state.update != null -> UpdateButton(stringResource(R.string.update_download_install), "update_download") {
-                    model.downloadUpdate()
+            // 底部操作区按状态分支互换（下载按钮 ↔ 进度行 ↔ 安装/重试）：第十三轮起走
+            // 共享状态切换规格——同档淡化 + 主弹簧尺寸过渡，不再整行硬换；分支与文案不变。
+            AnimatedContent(
+                targetState = when {
+                    state.downloading -> 0
+                    state.installPermissionRequired -> 1
+                    state.downloadedFile != null -> 2
+                    state.error != null -> 3
+                    state.update != null -> 4
+                    else -> 5
+                },
+                transitionSpec = {
+                    fadeIn(AppMotion.stateFadeSpec()) togetherWith fadeOut(AppMotion.stateFadeSpec()) using
+                        SizeTransform(clip = false) { _, _ -> AppMotion.springSpec() }
+                },
+                label = "updateActions",
+            ) { branch ->
+                when (branch) {
+                    0 -> UpdateDownloadActions(state, model)
+                    1 -> UpdateButton(stringResource(R.string.update_allow_install), "update_permission") { model.openInstaller(activity) }
+                    2 -> UpdateButton(stringResource(R.string.update_install), "update_install") { model.openInstaller(activity) }
+                    3 -> UpdateButton(stringResource(if (state.update != null) R.string.update_redownload else R.string.update_retry), "update_retry") {
+                        if (state.update != null) model.downloadUpdate() else model.checkForUpdates()
+                    }
+                    4 -> UpdateButton(stringResource(R.string.update_download_install), "update_download") {
+                        model.downloadUpdate()
+                    }
                 }
             }
         }
@@ -1203,7 +1457,16 @@ private fun UpdateActions(state: UpdateUiState, model: UpdateViewModel, activity
 @Composable
 private fun UpdateDownloadActions(state: UpdateUiState, model: UpdateViewModel) {
     val styles = COUITheme.textStyles
-    val progress = state.downloadProgress?.coerceIn(0f, 1f)
+    // 下载进度平滑（第十三轮）：网络分片回来的进度是跳格的，百分比文字、已下载大小
+    // 与进度条共用同一份 AppMotion.progressSpec 补间值，读数与条长始终一致；
+    // 进度未知（null）时维持原来的不确定态，不参与补间。
+    val rawProgress = state.downloadProgress?.coerceIn(0f, 1f)
+    val smoothProgress by animateFloatAsState(
+        targetValue = rawProgress ?: 0f,
+        animationSpec = AppMotion.progressSpec(),
+        label = "downloadProgressSmooth",
+    )
+    val progress = if (rawProgress == null) null else smoothProgress.coerceIn(0f, 1f)
     val size = state.update?.sizeBytes?.takeIf { it > 0 }
     val progressLabel = if (progress == null) stringResource(R.string.update_downloading)
         else stringResource(R.string.update_downloading_percent, (progress * 100).toInt())
@@ -1217,25 +1480,32 @@ private fun UpdateDownloadActions(state: UpdateUiState, model: UpdateViewModel) 
 }
 
 @Composable
-private fun UpdateButton(label: String, tag: String, modifier: Modifier = Modifier, primary: Boolean = true, onClick: () -> Unit) {
+private fun UpdateButton(label: String, tag: String, modifier: Modifier = Modifier, primary: Boolean = true, dark: Boolean = true, onClick: () -> Unit) {
     // The capsule is COUI's own Button end to end (the library component for the
     // ColorOS control): the primary keeps the update page's blue through the primary
     // color factory, the secondary is COUI's transparent button — the variant COUI
     // defines for buttons laid over dark backdrops. The hand-painted gradient fill,
     // border and the material opt-out that used to fake the capsule are gone; the
     // COUI press scale / material layer now provide the press feedback.
+    // On a light surface (dark = false, State 1's themed error card) the
+    // transparent-over-dark variant would be invisible, so the secondary takes
+    // the theme's neutral container fill and label color instead (round 10).
+    val colors = COUITheme.colorScheme
     Button(
         onClick = onClick,
         minHeight = 48.dp,
         colors = if (primary) {
             ButtonDefaults.buttonColorsPrimary(color = UpdateButtonBlue, contentColor = Color.White)
-        } else {
+        } else if (dark) {
             ButtonDefaults.buttonColorsTransparent()
+        } else {
+            ButtonDefaults.buttonColors(color = colors.container4, contentColor = colors.labelPrimary)
         },
         modifier = modifier.fillMaxWidth().testTag(tag),
     ) {
         Text(label, style = COUITheme.textStyles.bodyM.copy(fontSize = if (primary) 17.sp else 14.sp),
-            color = Color.White, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+            color = if (primary || dark) Color.White else colors.labelPrimary,
+            fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
     }
 }
 
