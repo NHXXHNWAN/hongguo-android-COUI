@@ -148,8 +148,19 @@ internal fun TvUpdateDialog(state: UpdateUiState, model: UpdateViewModel, activi
                             section.title?.let { heading ->
                                 Text(heading, color = tvDialogAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             }
-                            section.items.forEach { item ->
-                                Text("• $item", color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 20.sp)
+                            section.blocks.forEach { block ->
+                                // Same Markdown blocks the phone page renders: span
+                                // text is already marker-free, bullets keep their
+                                // dot, and a --- rule becomes a hairline instead of
+                                // leaking into the dialog as literal dashes.
+                                when (block) {
+                                    is ReleaseNoteBlock.Paragraph ->
+                                        Text(block.spans.joinToString("") { it.text }, color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 20.sp)
+                                    is ReleaseNoteBlock.Bullet ->
+                                        Text("• " + block.spans.joinToString("") { it.text }, color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 20.sp)
+                                    ReleaseNoteBlock.Divider ->
+                                        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.15f)))
+                                }
                             }
                         }
                     } else if (state.status.isNotBlank()) {
