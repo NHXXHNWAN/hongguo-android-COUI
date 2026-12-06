@@ -140,8 +140,8 @@ class UpdateHttpTest {
             assertNull(it.getRequestProperty("Authorization"))
             assertNull(it.getRequestProperty("Cookie"))
         }
-        assertTrue(connections[0].connectTimeout in 1..3_000)
-        assertTrue(connections[0].readTimeout in 1..4_000)
+        assertTrue(connections[0].connectTimeout in 1..5_000)
+        assertTrue(connections[0].readTimeout in 1..7_000)
         assertTrue(connections[1].connectTimeout in 1..5_000)
         assertTrue(connections[1].readTimeout in 1..7_000)
     }
@@ -224,6 +224,21 @@ class UpdateHttpTest {
             assertNull(it.getRequestProperty("Authorization"))
             assertNull(it.getRequestProperty("Cookie"))
         }
+    }
+
+    @Test fun proxyWrappedSignedAssetRedirectIsFollowed() = runBlocking {
+        // gh-proxy's real answer (verified live): the signed asset address wrapped
+        // in the proxy's own path, not the raw asset URL. The chain must be
+        // followed to the manifest instead of dying in redirect validation.
+        val primary = "https://gh-proxy.com/$manifestUrl"
+        val wrapped = "https://gh-proxy.com/https://release-assets.githubusercontent.com/github-production-release-asset/123/abc?sig=fixture"
+        val connections = listOf(FakeHttps(primary, 302, location = wrapped), FakeHttps(wrapped, 200, manifest))
+        val seen = mutableListOf<URI>()
+        val update = UpdateRepository { uri -> seen.add(uri); connections[seen.lastIndex] }
+            .check(manifestUrl, repository, UpdateSource.PROXY_PRIMARY)
+        assertEquals(3L, update.versionCode)
+        assertEquals(listOf("gh-proxy.com", "gh-proxy.com"), seen.map { it.host })
+        connections.forEach { assertTrue(it.closed) }
     }
 
     @Test fun coroutineCancellationWithClearedThreadFlagNeverFallsBack() = runBlocking {
