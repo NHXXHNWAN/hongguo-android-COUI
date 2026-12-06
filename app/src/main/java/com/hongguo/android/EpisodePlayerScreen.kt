@@ -1,5 +1,9 @@
 package com.hongguo.android
 
+import com.hongguo.android.ui.AnimatedIconSwap
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.CouiBackButton
 import com.hongguo.account.AccountViewModel
 
@@ -102,6 +106,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -322,7 +327,9 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
         playbackFailed = state.playbackError != null,
         pageSettled = selectedPageSettled && !pager.isScrollInProgress,
     )
+    val playbackHaptics = rememberAppHaptics()
     val togglePlayback = {
+        playbackHaptics(AppHaptic.Tap)
         playback.player?.let {
             if (it.playbackState == Player.STATE_ENDED) { it.seekTo(0); it.play() }
             else if (it.playWhenReady) it.pause() else it.play()
@@ -758,19 +765,31 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     qualityButton()
-                    IconButton(onClick = { model.toggleFavorite(card) }, enabled = !favoriteBusy,
+                    IconButton(onClick = { playbackHaptics(AppHaptic.Tap); model.toggleFavorite(card) }, enabled = !favoriteBusy,
                         modifier = Modifier.size(48.dp).testTag("player_favorite_options")) {
-                        Icon(if (anyFavorite) COUIIcons.FavoritesFill else COUIIcons.Favorites,
-                            if (anyFavorite) "取消收藏" else "收藏",
-                            tint = if (anyFavorite) COUITheme.colorScheme.primary else COUITheme.colorScheme.labelOnColor,
-                            modifier = Modifier.size(21.dp))
+                        AnimatedIconSwap(anyFavorite) { fav ->
+                            Icon(if (fav) COUIIcons.FavoritesFill else COUIIcons.Favorites,
+                                if (fav) "取消收藏" else "收藏",
+                                tint = if (fav) COUITheme.colorScheme.primary else COUITheme.colorScheme.labelOnColor,
+                                modifier = Modifier.size(21.dp))
+                        }
                     }
                 }
             }
             val duration = playback.durationMs
-            val fraction = seekFraction ?: if (duration > 0) (playback.positionMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
-            val displayedPosition = seekFraction?.let { (duration * it).toLong() } ?: playback.positionMs
-            val seekBar: @Composable (Modifier) -> Unit = { barModifier -> PlayerSeekBar(value = fraction,
+            // 播放位置平滑（第十三轮）：positionMs 由播放器轮询跳格更新，进度条与时间
+            // 文本共用同一份 AppMotion.progressSpec 补间值，两者始终对得上；拖动时
+            // seekFraction 非空、直接跟手，补间被完全绕开（红线）。
+            val smoothPositionMs by animateFloatAsState(
+                targetValue = playback.positionMs.toFloat(),
+                animationSpec = AppMotion.progressSpec(),
+                label = "playerPositionSmooth",
+            )
+            val fraction = seekFraction ?: if (duration > 0) (smoothPositionMs / duration).coerceIn(0f, 1f) else 0f
+            val displayedPosition = seekFraction?.let { (duration * it).toLong() }
+                ?: smoothPositionMs.roundToLong().coerceIn(0, duration.coerceAtLeast(0))
+            val bufferedFraction = if (duration > 0) (playback.bufferedPositionMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
+            val seekBar: @Composable (Modifier) -> Unit = { barModifier -> PlayerSeekBar(value = fraction, bufferedFraction = bufferedFraction,
                 onValueChange = { seeking = true; seekFraction = it },
                 onValueChangeFinished = {
                     val video = activeVideo
@@ -806,8 +825,10 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
                 if (landscape) {
                     IconButton(onClick = togglePlayback, enabled = activeVideo != null && playback.player != null, modifier = Modifier.testTag("player_play_pause")
                         .semantics { contentDescription = if (playback.playWhenReady && !playback.ended) "暂停" else "播放" }) {
-                        Icon(if (playback.playWhenReady && !playback.ended) COUIIcons.Pause else COUIIcons.Play, null,
-                            tint = COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(24.dp))
+                        AnimatedIconSwap(playback.playWhenReady && !playback.ended) { playing ->
+                            Icon(if (playing) COUIIcons.Pause else COUIIcons.Play, null,
+                                tint = COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(24.dp))
+                        }
                     }
                     IconButton(onClick = { model.playEpisode(selected + 1) }, enabled = selected + 1 < detail.episodes.size,
                         modifier = Modifier.testTag("player_next").semantics { contentDescription = "下一集" }) {
@@ -1082,10 +1103,13 @@ internal fun PlayerTopBar(
                 modifier = Modifier.testTag("player_pip").semantics { contentDescription = "小窗播放" }) {
                 Icon(COUIIcons.Sidebar, null, tint = COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(22.dp))
             }
-            if (onFavorites != null) IconButton(onClick = onFavorites,
+            val topBarHaptics = rememberAppHaptics()
+            if (onFavorites != null) IconButton(onClick = { topBarHaptics(AppHaptic.Tap); onFavorites() },
                 modifier = Modifier.testTag("player_favorite_options").semantics { contentDescription = if (favorite) "取消收藏" else "收藏" }) {
-                Icon(if (favorite) COUIIcons.FavoritesFill else COUIIcons.Favorites, null,
-                    tint = if (favorite) COUITheme.colorScheme.primary else COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(24.dp))
+                AnimatedIconSwap(favorite) { fav ->
+                    Icon(if (fav) COUIIcons.FavoritesFill else COUIIcons.Favorites, null,
+                        tint = if (fav) COUITheme.colorScheme.primary else COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(24.dp))
+                }
             }
             Box(Modifier.testTag("player_chapters")) {
                 PlayerTextButton(onClick = onShowEpisodes, modifier = Modifier.testTag("player_episode_picker")) {
