@@ -1,6 +1,7 @@
 package com.hongguo.android
 
 import com.hongguo.android.ui.coui.CouiBackButton
+import com.hongguo.android.ui.coui.topBarGlow
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -35,15 +36,19 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.DropdownImpl
 import io.github.suqi8.coui.kmp.basic.DropdownItem
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.ListPopupColumn
 import io.github.suqi8.coui.kmp.basic.PopupPositionProvider
 import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
+import io.github.suqi8.coui.kmp.basic.ScrollBehavior
+import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -65,7 +70,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import com.hongguo.android.ui.coui.rememberPageBackdrop
 import com.hongguo.android.ui.coui.rememberPopupMaterialBlur
 import androidx.compose.runtime.CompositionLocalProvider
-import io.github.suqi8.coui.kmp.blur.TopAppBarGlow
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
@@ -86,6 +90,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -468,6 +473,11 @@ internal fun AccountScreen(
 
     val backdrop = rememberPageBackdrop()
     val popupBlur = rememberPopupMaterialBlur(backdrop)
+    // The top bar's scroll behavior, fed by whichever list is recorded under the
+    // bar (the identity pane in the wide layout, the main list in portrait) — the
+    // same one-behavior wiring every COUI bar uses, so the bar's glow tracks the
+    // scroll instead of burning at a fixed offset.
+    val accountScrollBehavior = COUIScrollBehavior()
     val density = LocalDensity.current
     var titleHeight by remember(statusTop) { mutableStateOf(statusTop + 62.dp) }
     val recordedPane = if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop)
@@ -485,6 +495,7 @@ internal fun AccountScreen(
                 modifier = Modifier.onSizeChanged { titleHeight = with(density) { it.height.toDp() } },
                 backdrop = backdrop,
                 startup = startup,
+                scrollBehavior = accountScrollBehavior,
             )
         }
     }
@@ -493,7 +504,9 @@ internal fun AccountScreen(
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 CouiLazyColumn(
                     state = identityList,
-                    modifier = Modifier.fillMaxSize().then(recordedPane).testTag("account_wide_identity"),
+                    modifier = Modifier.fillMaxSize().then(recordedPane)
+                        .nestedScroll(accountScrollBehavior.nestedScrollConnection)
+                        .testTag("account_wide_identity"),
                     contentPadding = PaddingValues(top = titleHeight),
                 ) { identityItems() }
                 titleBar()
@@ -503,7 +516,9 @@ internal fun AccountScreen(
         Box(Modifier.weight(1f).fillMaxHeight()) {
             CouiLazyColumn(
                 state = if (wide) rightList else portraitList,
-                modifier = Modifier.fillMaxSize().then(if (wide) Modifier else recordedPane).testTag("account_screen"),
+                modifier = Modifier.fillMaxSize().then(if (wide) Modifier else recordedPane)
+                    .then(if (wide) Modifier else Modifier.nestedScroll(accountScrollBehavior.nestedScrollConnection))
+                    .testTag("account_screen"),
                 contentPadding = PaddingValues(top = if (wide) statusTop else titleHeight, bottom = 28.dp),
             ) {
                 if (!wide) identityItems()
@@ -534,6 +549,9 @@ internal fun AccountScreen(
 
 @Composable
 private fun AccountCinemaTopBar(
+    // No longer read inside the bar: the real SmallTopAppBar applies the status-bar
+    // inset itself (defaultWindowInsetsPadding). Kept in the signature because the
+    // caller still derives its initial bar-height estimate from it.
     statusTop: Dp,
     overHero: Boolean,
     signedIn: Boolean,
@@ -545,8 +563,8 @@ private fun AccountCinemaTopBar(
     modifier: Modifier = Modifier,
     backdrop: LayerBackdrop? = null,
     startup: Boolean = false,
+    scrollBehavior: ScrollBehavior? = null,
 ) {
-    val glowOffset = with(LocalDensity.current) { 30.dp.toPx() }
     val barBg by animateColorAsState(if (overHero) COUITheme.colorScheme.primary else COUITheme.colorScheme.backgroundWithCard, tween(200), label = "account_bar_bg")
     val titleColor by animateColorAsState(if (overHero) COUITheme.colorScheme.labelOnColor else COUITheme.colorScheme.labelPrimary, tween(200), label = "account_bar_fg")
     val buttonBg by animateColorAsState(
@@ -554,25 +572,24 @@ private fun AccountCinemaTopBar(
         tween(200),
         label = "account_bar_btn_bg",
     )
-    val buttonBorder by animateColorAsState(
-        if (overHero) COUITheme.colorScheme.labelOnColor.copy(alpha = 0.22f) else COUITheme.colorScheme.divider,
-        tween(200),
-        label = "account_bar_btn_border",
-    )
     var menuOpen by remember { mutableStateOf(false) }
 
-    Box(modifier.fillMaxWidth().background(if (overHero || backdrop == null) barBg else Color.Transparent)) {
-        if (!overHero && backdrop != null) {
-            TopAppBarGlow(backdrop = backdrop, scrollOffsetPx = glowOffset, isDark = COUITheme.colorScheme.isDark,
-                baseColor = COUITheme.colorScheme.backgroundWithCard, enabled = true)
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = statusTop + 6.dp, bottom = 8.dp, start = 12.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+    // The bar is a real COUI SmallTopAppBar — the same pinned bar every other page
+    // uses — not the hand-rolled Box + Row it replaces, whose glow was hand-placed
+    // at a fixed 30dp offset (fully frosted at rest, whatever the scroll) and whose
+    // refresh / menu buttons were hand-drawn circles (clip + background + border +
+    // clickable). The glow now sits in the bar's glow slot through the shared
+    // topBarGlow wiring, driven by the page's COUIScrollBehavior; over the cinema
+    // hero the bar keeps its animated solid primary and no glow, as before. The
+    // circle buttons are COUI IconButtons carrying the same animated fill as
+    // their backgroundColor, under the library's own material panel.
+    SmallTopAppBar(
+        title = if (startup) stringResource(R.string.startup_login_title) else "我的账号",
+        modifier = modifier,
+        color = if (!overHero && backdrop != null) Color.Transparent else barBg,
+        titleColor = titleColor,
+        glow = if (!overHero && scrollBehavior != null) topBarGlow(scrollBehavior, backdrop) else null,
+        navigationIcon = {
             if (!startup) {
                 CouiBackButton(
                     onClick = onBack,
@@ -581,13 +598,8 @@ private fun AccountCinemaTopBar(
                     iconBackground = if (overHero) buttonBg else Color.Transparent,
                 )
             }
-            Text(
-                text = if (startup) stringResource(R.string.startup_login_title) else "我的账号",
-                color = titleColor,
-                style = COUITheme.textStyles.headlineS,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
+        },
+        actions = {
             if (startup) {
                 TextButton(
                     text = stringResource(R.string.startup_login_skip),
@@ -598,16 +610,11 @@ private fun AccountCinemaTopBar(
                     modifier = Modifier.testTag("startup_login_skip"),
                 )
             } else if (signedIn) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(buttonBg)
-                        .border(1.dp, buttonBorder, CircleShape)
-                        .clickable(enabled = !busy, role = Role.Button, onClick = onRefresh)
-                        .semantics { contentDescription = "刷新账号数据" }
-                        .testTag("account_refresh"),
-                    contentAlignment = Alignment.Center,
+                IconButton(
+                    onClick = onRefresh,
+                    enabled = !busy,
+                    backgroundColor = buttonBg,
+                    modifier = Modifier.testTag("account_refresh"),
                 ) {
                     if (busy) {
                         CircularProgressIndicator(
@@ -615,22 +622,16 @@ private fun AccountCinemaTopBar(
                             colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = titleColor),
                         )
                     } else {
-                        Icon(COUIIcons.Refresh, null, modifier = Modifier.size(18.dp), tint = titleColor)
+                        Icon(COUIIcons.Refresh, "刷新账号数据", modifier = Modifier.size(18.dp), tint = titleColor)
                     }
                 }
                 Box {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(buttonBg)
-                            .border(1.dp, buttonBorder, CircleShape)
-                            .clickable(role = Role.Button) { menuOpen = true }
-                            .semantics { contentDescription = "账号操作" }
-                            .testTag("account_menu"),
-                        contentAlignment = Alignment.Center,
+                    IconButton(
+                        onClick = { menuOpen = true },
+                        backgroundColor = buttonBg,
+                        modifier = Modifier.testTag("account_menu"),
                     ) {
-                        Icon(COUIIcons.More, null, modifier = Modifier.size(18.dp), tint = titleColor)
+                        Icon(COUIIcons.More, "账号操作", modifier = Modifier.size(18.dp), tint = titleColor)
                     }
                     // OverlayListPopup 与锚点按钮共用一个 Box（skill 要求），菜单渲染在根 Scaffold 的 popup host 里。
                     OverlayListPopup(
@@ -667,8 +668,8 @@ private fun AccountCinemaTopBar(
                     }
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
