@@ -1052,6 +1052,10 @@ internal fun PlayerTopBar(
                 tint = COUITheme.colorScheme.labelOnColor,
                 description = if (title != null) "退出全屏" else "返回详情",
                 visible = showBack,
+                // Immersive video chrome, not a top bar: the bare arrow over the
+                // gradient scrim is the documented player divergence — no
+                // material panel, no drag-follow over playing video.
+                material = false,
             )
             Column(Modifier.weight(1f).padding(horizontal = 4.dp).testTag("player_episode_label")) {
                 if (title != null) {

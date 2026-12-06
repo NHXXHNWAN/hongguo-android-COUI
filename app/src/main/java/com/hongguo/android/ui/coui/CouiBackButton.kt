@@ -26,19 +26,25 @@ internal fun CouiBackButton(
     description: String = "返回",
     iconBackground: Color = Color.Transparent,
     visible: Boolean = LocalPageActive.current,
+    // The COUI 17 top-bar button material, on by default — the construction the
+    // COUI example app's BackNavigationIcon runs: the IconButton's two filter
+    // layers (light: #66333333 COLOR_DODGE + #99F5F5F5 LUMINOSITY) blend with
+    // the canvas beneath the button, so content scrolling under a transparent
+    // bar moves inside the glass, and the edge light, touch spotlight and
+    // drag-follow touch motion answer the finger. The panel's clip radius is
+    // min(cornerRadius, min(w, h) / 2): this button forces a 48dp slot, so it
+    // passes 24dp — at the library's default 20dp the disc rendered as a
+    // squircle (round 6's white tile). Callers whose arrow sits on their own
+    // deliberate scrim disc over artwork (iconBackground) or on non-bar chrome
+    // pass material = false: the panel's filters would draw under that disc
+    // and leave a bright halo ring around it.
+    material: Boolean = true,
 ) {
     if (!visible) {
         Spacer(Modifier.size(48.dp))
         return
     }
-    // Bare icon, no COUI material panel (material = false, the IconButton's flat
-    // mode): at this 48dp slot the panel's radius stays the library's 20dp, so the
-    // panel renders as a squircle, and its dodge/luminosity filters over a flat
-    // near-white page blow out into an opaque white shape. The COUI example app's
-    // BackNavigationIcon reads as a bare arrow for the same reason this stays off:
-    // its panel only stays glassy over rich artwork. Callers that need a disc over
-    // artwork pass it as iconBackground instead (e.g. the detail hero).
-    IconButton(onClick = onClick, modifier = modifier.size(48.dp), material = false) {
+    IconButton(onClick = onClick, modifier = modifier.size(48.dp), material = material, cornerRadius = 24.dp) {
         Box(
             modifier = Modifier.size(36.dp).background(iconBackground, CircleShape),
             contentAlignment = Alignment.Center,

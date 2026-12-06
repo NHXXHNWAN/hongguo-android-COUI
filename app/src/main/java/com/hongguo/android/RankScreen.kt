@@ -58,7 +58,7 @@ import java.util.Locale
 /** Header button that opens the full boards. */
 @Composable
 internal fun RankEntryButton(model: HongguoViewModel, tag: String) {
-    IconButton(onClick = model::openRank, modifier = Modifier.testTag(tag), material = false) {
+    IconButton(onClick = model::openRank, modifier = Modifier.testTag(tag)) {
         Icon(COUIIcons.ListView, "榜单", tint = COUITheme.colorScheme.labelPrimary)
     }
 }
