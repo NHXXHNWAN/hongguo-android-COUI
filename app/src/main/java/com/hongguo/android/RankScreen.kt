@@ -36,7 +36,13 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.account.protocol.RankBoard
 import com.hongguo.account.protocol.RankEntry
 import com.hongguo.android.ui.coui.CouiPageScaffold
@@ -71,6 +77,7 @@ internal fun RankEntryButton(model: HongguoViewModel, tag: String) {
 @Composable
 internal fun RankScreen(state: HongguoUiState, model: HongguoViewModel) {
     BackHandler(enabled = LocalPageActive.current, onBack = model::closeRank)
+    val tabHaptics = rememberAppHaptics()
     val listState = key(state.actorRankSelected, state.rankBoard, state.actorRankBoard) { rememberLazyListState() }
     val boards = RankBoard.entries
     val tabs = boards.map { it.label } + "演员榜"
@@ -86,6 +93,7 @@ internal fun RankScreen(state: HongguoUiState, model: HongguoViewModel) {
                     tabs = tabs,
                     selectedTabIndex = selectedIndex,
                     onTabSelected = { index ->
+                        tabHaptics(AppHaptic.Tap)
                         if (index == boards.size) model.selectActorRank()
                         else model.selectRankBoard(boards[index])
                     },
@@ -97,7 +105,7 @@ internal fun RankScreen(state: HongguoUiState, model: HongguoViewModel) {
                         ActorRankBoard.entries.forEach { board ->
                             Chip(
                                 selected = state.actorRankBoard == board,
-                                onClick = { model.selectActorRankBoard(board) },
+                                onClick = { tabHaptics(AppHaptic.Tap); model.selectActorRankBoard(board) },
                                 label = board.label,
                                 modifier = Modifier.testTag("rank_actor_board_${board.name.lowercase(Locale.ROOT)}"),
                             )
@@ -165,7 +173,11 @@ private fun ActorRankRow(entry: ActorRankEntry, onSearch: () -> Unit) {
                 style = COUITheme.textStyles.headlineXS, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clearAndSetSemantics { })
             if (entry.avatar.isNotBlank()) {
-                AsyncImage(model = entry.avatar, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                val avatarContext = LocalContext.current
+                val avatarRequest = remember(avatarContext, entry.avatar) {
+                    ImageRequest.Builder(avatarContext).data(entry.avatar).crossfade(AppMotion.ImageCrossfadeMillis).build()
+                }
+                AsyncImage(model = avatarRequest, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

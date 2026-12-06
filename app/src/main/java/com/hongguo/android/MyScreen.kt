@@ -26,6 +26,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.couiVerticalScroll
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Button
@@ -1216,9 +1219,10 @@ internal fun SettingSwitch(
     enabled: Boolean = true,
     onChange: (Boolean) -> Unit,
 ) {
+    val switchHaptics = rememberAppHaptics()
     SwitchPreference(
         checked = checked,
-        onCheckedChange = onChange,
+        onCheckedChange = { switchHaptics(AppHaptic.Toggle); onChange(it) },
         title = title,
         summary = subtitle,
         modifier = Modifier.testTag(tag),
@@ -1231,7 +1235,7 @@ internal fun SettingSwitch(
 internal fun AccountAvatarImage(url: String?) {
     if (url.isNullOrBlank()) return
     AsyncImage(
-        model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(true).build(),
+        model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(AppMotion.ImageCrossfadeMillis).build(),
         contentDescription = "账号头像",
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),

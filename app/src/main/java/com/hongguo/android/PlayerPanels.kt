@@ -30,6 +30,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.getValue
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.couiVerticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -122,6 +127,7 @@ internal fun <T : Any> PlaybackOptionPicker(
     current: T, options: List<T>, anchor: Rect, origin: Offset, tag: String, optionName: String,
     label: (T) -> String, onSelect: (T) -> Unit, onDismiss: () -> Unit,
 ) {
+    val pickerHaptics = rememberAppHaptics()
     BackHandler(onBack = onDismiss)
     Box(Modifier.fillMaxSize().testTag("${tag}_scrim").pointerInput(onDismiss) { detectTapGestures { onDismiss() } })
     Column(Modifier
@@ -150,15 +156,21 @@ internal fun <T : Any> PlaybackOptionPicker(
             val isSelected = current == option
             val optionLabel = label(option)
             val optionId = option.toString().ifEmpty { "auto" }
+            // 选中态过渡（第十三轮）：字色走 AppMotion.fadeSpec 补间，不再瞬变；
+            // 字重仍按选中即时切换（字重不可补间，目标值与此前一致）。
+            val optionColor by animateColorAsState(
+                targetValue = if (isSelected) COUITheme.colorScheme.primaryText else COUITheme.colorScheme.labelOnColor,
+                animationSpec = AppMotion.fadeSpec(), label = "playbackOptionColor",
+            )
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tag}_$optionId")
                 .semantics { selected = isSelected; contentDescription = "$optionLabel$optionName" }
-                .clickable { onSelect(option) }.padding(horizontal = 22.dp),
+                .clickable { pickerHaptics(AppHaptic.Tap); onSelect(option) }.padding(horizontal = 22.dp),
                 contentAlignment = Alignment.Center) {
                 // Base style is the COUI token; the selected-state weight stays an explicit
                 // param (COUI Text lets explicit params override the style), so the size/weight
                 // still follow the selection exactly as before.
                 Text(optionLabel, style = COUITheme.textStyles.bodyM,
-                    color = if (isSelected) COUITheme.colorScheme.primaryText else COUITheme.colorScheme.labelOnColor, fontSize = 14.sp,
+                    color = optionColor, fontSize = 14.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
             }
         }

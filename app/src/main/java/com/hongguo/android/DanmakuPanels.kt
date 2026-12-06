@@ -20,6 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.getValue
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.couiVerticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -85,7 +90,8 @@ internal fun DanmakuSettingsPanel(
                 style = COUITheme.textStyles.headlineXS.copy(fontWeight = FontWeight.SemiBold),
                 color = COUITheme.colorScheme.labelOnColor
             )
-            Switch(checked = settings.enabled, onCheckedChange = { onChange(settings.copy(enabled = it)) },
+            val danmakuHaptics = rememberAppHaptics()
+            Switch(checked = settings.enabled, onCheckedChange = { danmakuHaptics(AppHaptic.Toggle); onChange(settings.copy(enabled = it)) },
                 modifier = Modifier.scale(.85f),
                 // COUI Switch 没有边框颜色参数（无 uncheckedBorderColor）；四色走 COUI 槽位：
                 // 拇指 labelOnColor、选中轨道 primary、未选中轨道半透明 labelOnColor（视频面常暗）。
@@ -169,6 +175,7 @@ private fun DanmakuChoiceStrip(
     enabled: Boolean,
     onSelect: (Int) -> Unit,
 ) {
+    val choiceHaptics = rememberAppHaptics()
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).height(IntrinsicSize.Min).clip(CircleShape)
         .background(COUITheme.colorScheme.labelOnColor.copy(alpha = .12f))) {
         for ((column, index) in indices.withIndex()) {
@@ -177,15 +184,26 @@ private fun DanmakuChoiceStrip(
                     .background(COUITheme.colorScheme.labelOnColor.copy(alpha = .16f)))
             }
             val active = index == selected
-            Box(Modifier.weight(1f).fillMaxHeight().testTag("player_danmaku_choice_${label}_$index")
-                .background(if (active) COUITheme.colorScheme.primary.copy(alpha = .92f) else Color.Transparent)
-                .selectable(selected = active, enabled = enabled, role = Role.RadioButton) { onSelect(index) }
-                .padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                Text(labels[index], style = COUITheme.textStyles.bodyXS, color = when {
+            // 选中态过渡（第十三轮）：底色与字色走 AppMotion.fadeSpec 补间，不再瞬变；
+            // 目标色与此前完全一致，只是换法变了。
+            val segmentColor by animateColorAsState(
+                targetValue = if (active) COUITheme.colorScheme.primary.copy(alpha = .92f) else Color.Transparent,
+                animationSpec = AppMotion.fadeSpec(), label = "danmakuChoiceSegment",
+            )
+            val segmentTextColor by animateColorAsState(
+                targetValue = when {
                     active -> COUITheme.colorScheme.onPrimary
                     enabled -> COUITheme.colorScheme.labelOnColor.copy(alpha = .72f)
                     else -> COUITheme.colorScheme.labelOnColor.copy(alpha = .32f)
-                }, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                },
+                animationSpec = AppMotion.fadeSpec(), label = "danmakuChoiceText",
+            )
+            Box(Modifier.weight(1f).fillMaxHeight().testTag("player_danmaku_choice_${label}_$index")
+                .background(segmentColor)
+                .selectable(selected = active, enabled = enabled, role = Role.RadioButton) { choiceHaptics(AppHaptic.Tap); onSelect(index) }
+                .padding(horizontal = 4.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                Text(labels[index], style = COUITheme.textStyles.bodyXS, color = segmentTextColor,
+                    fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
     }
