@@ -51,14 +51,29 @@ class CacheStorageAndUpdateNotesTest {
         )
         assertEquals(2, grouped.size)
         assertEquals("新增", grouped[0].title)
-        assertEquals(listOf("支持存储设置缓存清理", "优化「我的」页面布局"), grouped[0].items)
+        assertEquals(
+            listOf(
+                ReleaseNoteBlock.Bullet(listOf(ReleaseNoteSpan("支持存储设置缓存清理"))),
+                ReleaseNoteBlock.Bullet(listOf(ReleaseNoteSpan("优化「我的」页面布局"))),
+            ),
+            grouped[0].blocks,
+        )
         assertEquals("修复", grouped[1].title)
-        assertEquals(listOf("修复线路切换问题"), grouped[1].items)
+        assertEquals(
+            listOf(ReleaseNoteBlock.Bullet(listOf(ReleaseNoteSpan("修复线路切换问题")))),
+            grouped[1].blocks,
+        )
 
         val plain = parseUpdateNotes("第一条说明\n第二条说明")
         assertEquals(1, plain.size)
         assertEquals(null, plain[0].title)
-        assertEquals(listOf("第一条说明", "第二条说明"), plain[0].items)
+        assertEquals(
+            listOf(
+                ReleaseNoteBlock.Paragraph(listOf(ReleaseNoteSpan("第一条说明"))),
+                ReleaseNoteBlock.Paragraph(listOf(ReleaseNoteSpan("第二条说明"))),
+            ),
+            plain[0].blocks,
+        )
     }
 
     @Test
