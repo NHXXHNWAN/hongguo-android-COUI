@@ -1,1 +1,164 @@
-cGFja2FnZSBjb20uaG9uZ2d1by5hbmRyb2lkCgppbXBvcnQgYW5kcm9pZHguYWN0aXZpdHkuQ29tcG9uZW50QWN0aXZpdHkKaW1wb3J0IGFuZHJvaWR4LmNvbXBvc2UucnVudGltZS5tdXRhYmxlU3RhdGVPZgppbXBvcnQgYW5kcm9pZHguY29tcG9zZS51aS50ZXN0LmFzc2VydFRleHRDb250YWlucwppbXBvcnQgYW5kcm9pZHguY29tcG9zZS51aS50ZXN0Lmp1bml0NC5jcmVhdGVBbmRyb2lkQ29tcG9zZVJ1bGUKaW1wb3J0IGFuZHJvaWR4LmNvbXBvc2UudWkudGVzdC5vbk5vZGVXaXRoVGFnCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLnVpLnRlc3Qub25Ob2RlV2l0aFRleHQKaW1wb3J0IGFuZHJvaWR4LmNvbXBvc2UudWkudGVzdC5wZXJmb3JtQ2xpY2sKaW1wb3J0IGFuZHJvaWR4LmNvbXBvc2UudWkudGVzdC5wZXJmb3JtU2Nyb2xsVG8KaW1wb3J0IGFuZHJvaWR4LmxpZmVjeWNsZS5WaWV3TW9kZWxQcm92aWRlcgppbXBvcnQgYW5kcm9pZHgubGlmZWN5Y2xlLlZpZXdNb2RlbFN0b3JlCmltcG9ydCBhbmRyb2lkeC50ZXN0LmVzcHJlc3NvLkVzcHJlc3NvLnByZXNzQmFjawppbXBvcnQgYW5kcm9pZHgudGVzdC5leHQuanVuaXQucnVubmVycy5BbmRyb2lkSlVuaXQ0CmltcG9ydCBjb20uaG9uZ2d1by5hY2NvdW50LkFjY291bnRTZWN0aW9uCmltcG9ydCBvcmcuanVuaXQuQXNzZXJ0LioKaW1wb3J0IG9yZy5qdW5pdC5SdWxlCmltcG9ydCBvcmcuanVuaXQuVGVzdAppbXBvcnQgb3JnLmp1bml0LnJ1bm5lci5SdW5XaXRoCgpAUnVuV2l0aChBbmRyb2lkSlVuaXQ0OjpjbGFzcykKY2xhc3MgTXlQYWdlRmxvd1Rlc3QgewogICAgQGdldDpSdWxlKG9yZGVyID0gMCkgdmFsIHN0YXJ0dXAgPSBzdGFydHVwTG9naW5Db21wbGV0ZWRSdWxlKCkKICAgIEBnZXQ6UnVsZShvcmRlciA9IDEpIHZhbCBjb21wb3NlID0gY3JlYXRlQW5kcm9pZENvbXBvc2VSdWxlPE1haW5BY3Rpdml0eT4oKQoKICAgIEBUZXN0IGZ1biBteVBhZ2VPd25zSGlzdG9yeVVwZGF0ZXNBbmRQZXJzaXN0ZW50U2V0dGluZ3MoKSB7CiAgICAgICAgbGF0ZWluaXQgdmFyIG1vZGVsOiBIb25nZ3VvVmlld01vZGVsCiAgICAgICAgbGF0ZWluaXQgdmFyIHVwZGF0ZXI6IFVwZGF0ZVZpZXdNb2RlbAogICAgICAgIGNvbXBvc2UucnVuT25JZGxlIHsKICAgICAgICAgICAgbW9kZWwgPSBWaWV3TW9kZWxQcm92aWRlcihjb21wb3NlLmFjdGl2aXR5KVtIb25nZ3VvVmlld01vZGVsOjpjbGFzcy5qYXZhXQogICAgICAgICAgICB1cGRhdGVyID0gVmlld01vZGVsUHJvdmlkZXIoY29tcG9zZS5hY3Rpdml0eSlbVXBkYXRlVmlld01vZGVsOjpjbGFzcy5qYXZhXQogICAgICAgIH0KICAgICAgICB2YWwgb3JpZ2luYWxBdXRvcGxheSA9IG1vZGVsLnN0YXRlLnZhbHVlLmF1dG9QbGF5TmV4dAogICAgICAgIHZhbCBvcmlnaW5hbFByZWxvYWQgPSBtb2RlbC5zdGF0ZS52YWx1ZS5wcmVsb2FkTmV4dAogICAgICAgIHZhbCBvcmlnaW5hbEF1dG9tYXRpYyA9IHVwZGF0ZXIuc3RhdGUudmFsdWUuYXV0b21hdGljQ2hlY2tzRW5hYmxlZAogICAgICAgIHRyeSB7CiAgICAgICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygidXBkYXRlX2NoZWNrIikuYXNzZXJ0RG9lc05vdEV4aXN0KCkKICAgICAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJuYXZfaGlzdG9yeSIpLmFzc2VydERvZXNOb3RFeGlzdCgpCiAgICAgICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygibmF2X21pbmUiKS5wZXJmb3JtQ2xpY2soKQogICAgICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUYWcoIm15X3NjcmVlbiIpLmFzc2VydEV4aXN0cygpCiAgICAgICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRleHQoIueci+i/hyIpLmFzc2VydERvZXNOb3RFeGlzdCgpCiAgICAgICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygibXlfZmF2b3JpdGVzIikuYXNzZXJ0VGV4dENvbnRhaW5zKCLmiJHnmoTmlLbol48iKQogICAgICAgICAgICAgICAgLmFzc2VydFRleHRDb250YWlucygiJHttb2RlbC5zdGF0ZS52YWx1ZS5jaGFzZUZhdm9yaXRlcy5zaXplfSDpg6giKS5wZXJmb3JtU2Nyb2xsVG8oKS5wZXJmb3JtQ2xpY2soKQogICAgICAgICAgICBhc3NlcnRFcXVhbHMoQXBwVGFiLkxPQ0FMX0ZBVk9SSVRFUywgbW9kZWwuc3RhdGUudmFsdWUudGFiKQogICAgICAgICAgICBwcmVzc0JhY2soKQogICAgICAgICAgICBjb21wb3NlLndhaXRVbnRpbCg1XzAwMCkgeyBtb2RlbC5zdGF0ZS52YWx1ZS50YWIgPT0gQXBwVGFiLk1JTkUgfQogICAgICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUYWcoIm15X2hpc3RvcnkiKS5hc3NlcnRUZXh0Q29udGFpbnMoIuingueci+WOhuWPsiIpCiAgICAgICAgICAgICAgICAuYXNzZXJ0VGV4dENvbnRhaW5zKCIke21vZGVsLnN0YXRlLnZhbHVlLmhpc3Rvcnkuc2l6ZX0g6YOoIikucGVyZm9ybVNjcm9sbFRvKCkucGVyZm9ybUNsaWNrKCkKICAgICAgICAgICAgYXNzZXJ0RXF1YWxzKEFwcFRhYi5QTEFZX0hJU1RPUlksIG1vZGVsLnN0YXRlLnZhbHVlLnRhYikKICAgICAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJwbGF5X2hpc3Rvcnlfc2NyZWVuIikuYXNzZXJ0RXhpc3RzKCkKICAgICAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJwbGF5X2hpc3RvcnlfbG9jYWwiKS5hc3NlcnREb2VzTm90RXhpc3QoKQogICAgICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUYWcoInBsYXlfaGlzdG9yeV9hY2NvdW50X3RhYiIpLmFzc2VydERvZXNOb3RFeGlzdCgpCiAgICAgICAgICAgIHByZXNzQmFjaygpCiAgICAgICAgICAgIGNvbXBvc2Uud2FpdFVudGlsKDVfMDAwKSB7IG1vZGVsLnN0YXRlLnZhbHVlLnRhYiA9PSBBcHBUYWIuTUlORSB9CiAgICAgICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygibXlfc2V0dGluZ3MiKS5wZXJmb3JtU2Nyb2xsVG8oKS5wZXJmb3JtQ2xpY2soKQogICAgICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUYWcoInNldHRpbmdzX2FjY291bnQiKS5wZXJmb3JtU2Nyb2xsVG8oKS5wZXJmb3JtQ2xpY2soKQogICAgICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUYWcoImFjY291bnRfc2V0dGluZ3Nfc2NyZWVuIikuYXNzZXJ0RXhpc3RzKCkKICAgICAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJhY2NvdW50X3N5bmNfc3dpdGNoIikuYXNzZXJ0RXhpc3RzKCkKICAgICAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJhY2NvdW50X3NldHRpbmdzX29wZW5fYWNjb3VudCIpLnBlcmZvcm1TY3JvbGxUbygpLnBlcmZvcm1DbGljaygpCiAgICAgICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygiYWNjb3VudF9zY3JlZW4iKS5hc3NlcnRFeGlzdHMoKQogICAgICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUYWcoImFjY291bnRfYmFjayIpLnBlcmZvcm1DbGljaygpCiAgICAgICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygiYWNjb3VudF9zZXR0aW5nc19zY3JlZW4iKS5hc3NlcnRFeGlzdHMoKQogICAgICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUYWcoImFjY291bnRfc2V0dGluZ3NfYmFjayIpLnBlcmZvcm1DbGljaygpCiAgICAgICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygic2V0dGluZ3NfcGxheWJhY2siKS5wZXJmb3JtU2Nyb2xsVG8oKS5wZXJmb3JtQ2xpY2soKQogICAgICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUYWcoInNldHRpbmdzX2F1dG9wbGF5IikucGVyZm9ybVNjcm9sbFRvKCkucGVyZm9ybUNsaWNrKCkKICAgICAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJzZXR0aW5nc19wcmVsb2FkIikucGVyZm9ybVNjcm9sbFRvKCkucGVyZm9ybUNsaWNrKCkKICAgICAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJwbGF5YmFja19iYWNrIikucGVyZm9ybVNjcm9sbFRvKCkucGVyZm9ybUNsaWNrKCkKICAgICAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJzZXR0aW5nc19iYWNrIikucGVyZm9ybVNjcm9sbFRvKCkucGVyZm9ybUNsaWNrKCkKICAgICAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJteV9hYm91dCIpLnBlcmZvcm1TY3JvbGxUbygpLnBlcmZvcm1DbGljaygpCiAgICAgICAgICAgIC8vIOWFs+S6jui9r+S7tiBtZXJnZWQgaW50byB0aGUg6L2v5Lu25pu05pawIHBhZ2U6IHRoZSBlbnRyeSBvcGVucyB0aGF0IHBhZ2UgYW5kIHRoZQogICAgICAgICAgICAvLyBhYm91dCBjb250ZW50IGxpdmVzIGluIGl0cyBsb3dlciBoYWxmIChhYm91dF9zY3JlZW4gbW92ZWQgdGhlcmUgd2l0aCBpdCkuCiAgICAgICAgICAgIC8vIFRoZSBvbGQgIm5vIHVwZGF0ZSBlbnRyeSBvbiB0aGUgYWJvdXQgcGFnZSIgYXNzZXJ0aW9uIG5vIGxvbmdlciBhcHBsaWVzIOKAlAogICAgICAgICAgICAvLyB0aGUgbWVyZ2VkIHBhZ2UgaXMgdGhlIHVwZGF0ZSBwYWdlOyB0aGUgbWVudSdzIGF1dG8tdXBkYXRlIHN3aXRjaCBzdGF5cwogICAgICAgICAgICAvLyBhYnNlbnQgdW50aWwgdGhlIG1lbnUgaXMgb3BlbmVkLCBhcyBiZWZvcmUuCiAgICAgICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygiYWJvdXRfc2NyZWVuIikuYXNzZXJ0RXhpc3RzKCkKICAgICAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJ1cGRhdGVfcGFnZSIpLmFzc2VydEV4aXN0cygpCiAgICAgICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygic2V0dGluZ3NfYXV0b191cGRhdGUiKS5hc3NlcnREb2VzTm90RXhpc3QoKQogICAgICAgICAgICBwcmVzc0JhY2soKQogICAgICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUYWcoInVwZGF0ZV9jaGVjayIpLnBlcmZvcm1TY3JvbGxUbygpLnBlcmZvcm1DbGljaygpCiAgICAgICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygidXBkYXRlX21vcmUiKS5wZXJmb3JtQ2xpY2soKQogICAgICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUYWcoInNldHRpbmdzX2F1dG9fdXBkYXRlIikucGVyZm9ybUNsaWNrKCkKICAgICAgICAgICAgYXNzZXJ0RXF1YWxzKCFvcmlnaW5hbEF1dG9wbGF5LCBtb2RlbC5zdGF0ZS52YWx1ZS5hdXRvUGxheU5leHQpCiAgICAgICAgICAgIGFzc2VydEVxdWFscyghb3JpZ2luYWxQcmVsb2FkLCBtb2RlbC5zdGF0ZS52YWx1ZS5wcmVsb2FkTmV4dCkKICAgICAgICAgICAgYXNzZXJ0RXF1YWxzKCFvcmlnaW5hbEF1dG9tYXRpYywgdXBkYXRlci5zdGF0ZS52YWx1ZS5hdXRvbWF0aWNDaGVja3NFbmFibGVkKQogICAgICAgICAgICB2YWwgYXBwID0gY29tcG9zZS5hY3Rpdml0eS5hcHBsaWNhdGlvbgogICAgICAgICAgICBhc3NlcnRUcnVlKGFwcC5nZXRTaGFyZWRQcmVmZXJlbmNlcygiaG9uZ2d1b19sb2NhbCIsIDApLmVkaXQoKS5jb21taXQoKSkKICAgICAgICAgICAgYXNzZXJ0VHJ1ZShhcHAuZ2V0U2hhcmVkUHJlZmVyZW5jZXMoImFwcF91cGRhdGVzIiwgMCkuZWRpdCgpLmNvbW1pdCgpKQogICAgICAgICAgICB2YWwgc3RvcmUgPSBWaWV3TW9kZWxTdG9yZSgpCiAgICAgICAgICAgIHRyeSB7CiAgICAgICAgICAgICAgICBjb21wb3NlLnJ1bk9uSWRsZSB7CiAgICAgICAgICAgICAgICAgICAgdmFsIGZhY3RvcnkgPSBWaWV3TW9kZWxQcm92aWRlci5BbmRyb2lkVmlld01vZGVsRmFjdG9yeShhcHApCiAgICAgICAgICAgICAgICAgICAgdmFsIGZyZXNoID0gVmlld01vZGVsUHJvdmlkZXIoc3RvcmUsIGZhY3RvcnkpW0hvbmdndW9WaWV3TW9kZWw6OmNsYXNzLmphdmFdCiAgICAgICAgICAgICAgICAgICAgdmFsIGZyZXNoVXBkYXRlciA9IFZpZXdNb2RlbFByb3ZpZGVyKHN0b3JlLCBmYWN0b3J5KVtVcGRhdGVWaWV3TW9kZWw6OmNsYXNzLmphdmFdCiAgICAgICAgICAgICAgICAgICAgYXNzZXJ0RXF1YWxzKCFvcmlnaW5hbEF1dG9wbGF5LCBmcmVzaC5zdGF0ZS52YWx1ZS5hdXRvUGxheU5leHQpCiAgICAgICAgICAgICAgICAgICAgYXNzZXJ0RXF1YWxzKCFvcmlnaW5hbFByZWxvYWQsIGZyZXNoLnN0YXRlLnZhbHVlLnByZWxvYWROZXh0KQogICAgICAgICAgICAgICAgICAgIGFzc2VydEVxdWFscyghb3JpZ2luYWxBdXRvbWF0aWMsIGZyZXNoVXBkYXRlci5zdGF0ZS52YWx1ZS5hdXRvbWF0aWNDaGVja3NFbmFibGVkKQogICAgICAgICAgICAgICAgfQogICAgICAgICAgICB9IGZpbmFsbHkgeyBjb21wb3NlLnJ1bk9uSWRsZSB7IHN0b3JlLmNsZWFyKCkgfSB9CiAgICAgICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygidXBkYXRlX3BhZ2UiKS5hc3NlcnRFeGlzdHMoKQogICAgICAgICAgICBwcmVzc0JhY2soKSAvLyBDbG9zZSB0aGUgb3B0aW9ucyBtZW51IGZpcnN0LgogICAgICAgICAgICBwcmVzc0JhY2soKQogICAgICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUYWcoIm15X3NjcmVlbiIpLmFzc2VydEV4aXN0cygpCiAgICAgICAgfSBmaW5hbGx5IHsKICAgICAgICAgICAgY29tcG9zZS5ydW5PbklkbGUgewogICAgICAgICAgICAgICAgdXBkYXRlci5kaXNtaXNzKCkKICAgICAgICAgICAgICAgIHVwZGF0ZXIuc2V0QXV0b21hdGljQ2hlY2tzRW5hYmxlZChvcmlnaW5hbEF1dG9tYXRpYykKICAgICAgICAgICAgICAgIG1vZGVsLnNldEF1dG9QbGF5TmV4dChvcmlnaW5hbEF1dG9wbGF5KQogICAgICAgICAgICAgICAgbW9kZWwuc2V0UHJlbG9hZE5leHQob3JpZ2luYWxQcmVsb2FkKQogICAgICAgICAgICB9CiAgICAgICAgfQogICAgfQp9CgpAUnVuV2l0aChBbmRyb2lkSlVuaXQ0OjpjbGFzcykKY2xhc3MgTXlQYWdlU2hvcnRjdXRzVGVzdCB7CiAgICBAZ2V0OlJ1bGUgdmFsIGNvbXBvc2UgPSBjcmVhdGVBbmRyb2lkQ29tcG9zZVJ1bGU8Q29tcG9uZW50QWN0aXZpdHk+KCkKCiAgICBAVGVzdCBmdW4gdW5pZmllZEhpc3RvcnlTaG93c0NvbXBsZXRlZEVwaXNvZGVzQW5kRGlzbWlzc2VzQ2xlYXJXaGVuT3duZXJDaGFuZ2VzKCkgewogICAgICAgIHZhbCBjYXJkID0gRHJhbWFDYXJkKCI4MDAiLCAi6YeN6YCiIiwgIiIsIDYsICIiKQogICAgICAgIHZhbCBlbnRyeSA9IExpYnJhcnlFbnRyeShjYXJkLCBlcGlzb2RlSWQgPSAiODMiLCBlcGlzb2RlSW5kZXggPSAzLCBjb21wbGV0ZWQgPSB0cnVlKQogICAgICAgIHZhbCBoaXN0b3J5ID0gbXV0YWJsZVN0YXRlT2YoSG9uZ2d1b1VpU3RhdGUodGFiID0gQXBwVGFiLlBMQVlfSElTVE9SWSwgaGlzdG9yeU93bmVySWQgPSAiMTAwIiwKICAgICAgICAgICAgaGlzdG9yeSA9IGxpc3RPZihlbnRyeSwgZW50cnkuY29weShjYXJkID0gY2FyZC5jb3B5KGlkID0gIjkwMCIsIHRpdGxlID0gIuW9kumAlCIpLCBlcGlzb2RlSW5kZXggPSA2KSkpKQogICAgICAgIGxhdGVpbml0IHZhciBtb2RlbDogSG9uZ2d1b1ZpZXdNb2RlbAogICAgICAgIGNvbXBvc2UucnVuT25JZGxlIHsgbW9kZWwgPSBWaWV3TW9kZWxQcm92aWRlcihjb21wb3NlLmFjdGl2aXR5KVtIb25nZ3VvVmlld01vZGVsOjpjbGFzcy5qYXZhXSB9CiAgICAgICAgY29tcG9zZS5zZXRDb250ZW50IHsgSG9uZ2d1b1RoZW1lKGFwcGx5VG9XaW5kb3cgPSBmYWxzZSkgeyBQbGF5SGlzdG9yeVNjcmVlbihoaXN0b3J5LnZhbHVlLCBtb2RlbCkgfSB9CgogICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygiaGlzdG9yeV9pdGVtXzAiKS5hc3NlcnRUZXh0Q29udGFpbnMoIuaOpeedgOeci+esrCA0IOmbhiIpCiAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJoaXN0b3J5X2l0ZW1fMSIpLmFzc2VydFRleHRDb250YWlucygi5bey55yL5a6MIikKICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUYWcoImxpYnJhcnlfbWFuYWdlIikucGVyZm9ybUNsaWNrKCkKICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUZXh0KCLku47mnKzorr7lpIfnp7vpmaQiKS5hc3NlcnRFeGlzdHMoKQogICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygiY2xlYXJfaGlzdG9yeSIpLnBlcmZvcm1DbGljaygpCiAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJjb25maXJtX2NsZWFyX2hpc3RvcnkiKS5hc3NlcnRFeGlzdHMoKQogICAgICAgIGNvbXBvc2UucnVuT25JZGxlIHsgaGlzdG9yeS52YWx1ZSA9IGhpc3RvcnkudmFsdWUuY29weShoaXN0b3J5T3duZXJJZCA9ICIyMDAiLCBoaXN0b3J5ID0gZW1wdHlMaXN0KCkpIH0KICAgICAgICBjb21wb3NlLm9uTm9kZVdpdGhUYWcoImNvbmZpcm1fY2xlYXJfaGlzdG9yeSIpLmFzc2VydERvZXNOb3RFeGlzdCgpCiAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGV4dCgi6L+Y5rKh5pyJ6KeC55yL6K6w5b2VIikuYXNzZXJ0RXhpc3RzKCkKICAgIH0KCiAgICBAVGVzdCBmdW4gYWNjb3VudENhcmRBbmRSZXNlcnZhdGlvblNob3J0Y3V0T3BlblRoZVNlbGVjdGVkQWNjb3VudFNlY3Rpb24oKSB7CiAgICAgICAgdmFsIHNpZ25lZEluID0gbXV0YWJsZVN0YXRlT2YoZmFsc2UpCiAgICAgICAgdmFsIG9wZW5lZCA9IG11dGFibGVMaXN0T2Y8QWNjb3VudFNlY3Rpb24+KCkKICAgICAgICBsYXRlaW5pdCB2YXIgbW9kZWw6IEhvbmdndW9WaWV3TW9kZWwKICAgICAgICBsYXRlaW5pdCB2YXIgdXBkYXRlcjogVXBkYXRlVmlld01vZGVsCiAgICAgICAgY29tcG9zZS5ydW5PbklkbGUgewogICAgICAgICAgICB2YWwgcHJvdmlkZXIgPSBWaWV3TW9kZWxQcm92aWRlcihjb21wb3NlLmFjdGl2aXR5KQogICAgICAgICAgICBtb2RlbCA9IHByb3ZpZGVyW0hvbmdndW9WaWV3TW9kZWw6OmNsYXNzLmphdmFdCiAgICAgICAgICAgIHVwZGF0ZXIgPSBwcm92aWRlcltVcGRhdGVWaWV3TW9kZWw6OmNsYXNzLmphdmFdCiAgICAgICAgfQogICAgICAgIGNvbXBvc2Uuc2V0Q29udGVudCB7CiAgICAgICAgICAgIEhvbmdndW9UaGVtZShhcHBseVRvV2luZG93ID0gZmFsc2UpIHsKICAgICAgICAgICAgICAgIE15U2NyZWVuKEhvbmdndW9VaVN0YXRlKHRhYiA9IEFwcFRhYi5NSU5FKSwgbW9kZWwsIFVwZGF0ZVVpU3RhdGUoKSwgdXBkYXRlciwKICAgICAgICAgICAgICAgICAgICBhY2NvdW50U2lnbmVkSW4gPSBzaWduZWRJbi52YWx1ZSwgb25PcGVuQWNjb3VudFNlY3Rpb24gPSB7IG9wZW5lZC5hZGQoaXQpIH0pCiAgICAgICAgICAgIH0KICAgICAgICB9CiAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJteV9hY2NvdW50X2NhcmQiKS5hc3NlcnRFeGlzdHMoKQogICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRleHQoIuS6keeJh+WNlSIpLmFzc2VydERvZXNOb3RFeGlzdCgpCiAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGV4dCgi5oiR55qE6aKE57qmIikuYXNzZXJ0RG9lc05vdEV4aXN0KCkKCiAgICAgICAgY29tcG9zZS5ydW5PbklkbGUgeyBzaWduZWRJbi52YWx1ZSA9IHRydWUgfQogICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygibXlfcmVzZXJ2YXRpb25zIikuYXNzZXJ0VGV4dENvbnRhaW5zKCLmiJHnmoTpooTnuqYiKS5wZXJmb3JtU2Nyb2xsVG8oKS5wZXJmb3JtQ2xpY2soKQogICAgICAgIGNvbXBvc2Uub25Ob2RlV2l0aFRhZygibXlfY2xvdWRfbGlicmFyeSIpLmFzc2VydERvZXNOb3RFeGlzdCgpCiAgICAgICAgY29tcG9zZS5vbk5vZGVXaXRoVGFnKCJteV9hY2NvdW50X2NhcmQiKS5wZXJmb3JtU2Nyb2xsVG8oKS5wZXJmb3JtQ2xpY2soKQogICAgICAgIGNvbXBvc2UucnVuT25JZGxlIHsgYXNzZXJ0RXF1YWxzKGxpc3RPZihBY2NvdW50U2VjdGlvbi5SRVNFUlZBVElPTlMsIEFjY291bnRTZWN0aW9uLkZBVk9SSVRFUyksIG9wZW5lZCkgfQogICAgfQp9Cg==
+package com.hongguo.android
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.test.espresso.Espresso.pressBack
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hongguo.account.AccountSection
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MyPageFlowTest {
+    @get:Rule(order = 0) val startup = startupLoginCompletedRule()
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test fun myPageOwnsHistoryUpdatesAndPersistentSettings() {
+        lateinit var model: HongguoViewModel
+        lateinit var updater: UpdateViewModel
+        compose.runOnIdle {
+            model = ViewModelProvider(compose.activity)[HongguoViewModel::class.java]
+            updater = ViewModelProvider(compose.activity)[UpdateViewModel::class.java]
+        }
+        val originalAutoplay = model.state.value.autoPlayNext
+        val originalPreload = model.state.value.preloadNext
+        val originalAutomatic = updater.state.value.automaticChecksEnabled
+        try {
+            compose.onNodeWithTag("update_check").assertDoesNotExist()
+            compose.onNodeWithTag("nav_history").assertDoesNotExist()
+            compose.onNodeWithTag("nav_mine").performClick()
+            compose.onNodeWithTag("my_screen").assertExists()
+            compose.onNodeWithText("看过").assertDoesNotExist()
+            compose.onNodeWithTag("my_favorites").assertTextContains("我的收藏")
+                .assertTextContains("${model.state.value.chaseFavorites.size} 部").performScrollTo().performClick()
+            assertEquals(AppTab.LOCAL_FAVORITES, model.state.value.tab)
+            pressBack()
+            compose.waitUntil(5_000) { model.state.value.tab == AppTab.MINE }
+            compose.onNodeWithTag("my_history").assertTextContains("观看历史")
+                .assertTextContains("${model.state.value.history.size} 部").performScrollTo().performClick()
+            assertEquals(AppTab.PLAY_HISTORY, model.state.value.tab)
+            compose.onNodeWithTag("play_history_screen").assertExists()
+            compose.onNodeWithTag("play_history_local").assertDoesNotExist()
+            compose.onNodeWithTag("play_history_account_tab").assertDoesNotExist()
+            pressBack()
+            compose.waitUntil(5_000) { model.state.value.tab == AppTab.MINE }
+            compose.onNodeWithTag("my_settings").performScrollTo().performClick()
+            compose.onNodeWithTag("settings_account").performScrollTo().performClick()
+            compose.onNodeWithTag("account_settings_screen").assertExists()
+            compose.onNodeWithTag("account_sync_switch").assertExists()
+            compose.onNodeWithTag("account_settings_open_account").performScrollTo().performClick()
+            compose.onNodeWithTag("account_screen").assertExists()
+            compose.onNodeWithTag("account_back").performClick()
+            compose.onNodeWithTag("account_settings_screen").assertExists()
+            compose.onNodeWithTag("account_settings_back").performClick()
+            compose.onNodeWithTag("settings_playback").performScrollTo().performClick()
+            compose.onNodeWithTag("settings_autoplay").performScrollTo().performClick()
+            compose.onNodeWithTag("settings_preload").performScrollTo().performClick()
+            compose.onNodeWithTag("playback_back").performScrollTo().performClick()
+            compose.onNodeWithTag("settings_back").performScrollTo().performClick()
+            compose.onNodeWithTag("my_about").performScrollTo().performClick()
+            // 关于软件 merged into the 软件更新 page: the entry opens that page and the
+            // about content lives in its lower half (about_screen moved there with it).
+            // The old "no update entry on the about page" assertion no longer applies —
+            // the merged page is the update page; the menu's auto-update switch stays
+            // absent until the menu is opened, as before.
+            compose.onNodeWithTag("about_screen").assertExists()
+            compose.onNodeWithTag("update_page").assertExists()
+            compose.onNodeWithTag("settings_auto_update").assertDoesNotExist()
+            pressBack()
+            compose.onNodeWithTag("update_check").performScrollTo().performClick()
+            compose.onNodeWithTag("update_more").performClick()
+            compose.onNodeWithTag("settings_auto_update").performClick()
+            assertEquals(!originalAutoplay, model.state.value.autoPlayNext)
+            assertEquals(!originalPreload, model.state.value.preloadNext)
+            assertEquals(!originalAutomatic, updater.state.value.automaticChecksEnabled)
+            val app = compose.activity.application
+            assertTrue(app.getSharedPreferences("hongguo_local", 0).edit().commit())
+            assertTrue(app.getSharedPreferences("app_updates", 0).edit().commit())
+            val store = ViewModelStore()
+            try {
+                compose.runOnIdle {
+                    val factory = ViewModelProvider.AndroidViewModelFactory(app)
+                    val fresh = ViewModelProvider(store, factory)[HongguoViewModel::class.java]
+                    val freshUpdater = ViewModelProvider(store, factory)[UpdateViewModel::class.java]
+                    assertEquals(!originalAutoplay, fresh.state.value.autoPlayNext)
+                    assertEquals(!originalPreload, fresh.state.value.preloadNext)
+                    assertEquals(!originalAutomatic, freshUpdater.state.value.automaticChecksEnabled)
+                }
+            } finally { compose.runOnIdle { store.clear() } }
+            compose.onNodeWithTag("update_page").assertExists()
+            pressBack() // Close the options menu first.
+            pressBack()
+            compose.onNodeWithTag("my_screen").assertExists()
+        } finally {
+            compose.runOnIdle {
+                updater.dismiss()
+                updater.setAutomaticChecksEnabled(originalAutomatic)
+                model.setAutoPlayNext(originalAutoplay)
+                model.setPreloadNext(originalPreload)
+            }
+        }
+    }
+}
+
+@RunWith(AndroidJUnit4::class)
+class MyPageShortcutsTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun unifiedHistoryShowsCompletedEpisodesAndDismissesClearWhenOwnerChanges() {
+        val card = DramaCard("800", "重逢", "", 6, "")
+        val entry = LibraryEntry(card, episodeId = "83", episodeIndex = 3, completed = true)
+        val history = mutableStateOf(HongguoUiState(tab = AppTab.PLAY_HISTORY, historyOwnerId = "100",
+            history = listOf(entry, entry.copy(card = card.copy(id = "900", title = "归途"), episodeIndex = 6))))
+        lateinit var model: HongguoViewModel
+        compose.runOnIdle { model = ViewModelProvider(compose.activity)[HongguoViewModel::class.java] }
+        compose.setContent { HongguoTheme(applyToWindow = false) { PlayHistoryScreen(history.value, model) } }
+
+        compose.onNodeWithTag("history_item_0").assertTextContains("接着看第 4 集")
+        compose.onNodeWithTag("history_item_1").assertTextContains("已看完")
+        compose.onNodeWithTag("library_manage").performClick()
+        compose.onNodeWithText("从本设备移除").assertExists()
+        compose.onNodeWithTag("clear_history").performClick()
+        compose.onNodeWithTag("confirm_clear_history").assertExists()
+        compose.runOnIdle { history.value = history.value.copy(historyOwnerId = "200", history = emptyList()) }
+        compose.onNodeWithTag("confirm_clear_history").assertDoesNotExist()
+        compose.onNodeWithText("还没有观看记录").assertExists()
+    }
+
+    @Test fun accountCardAndReservationShortcutOpenTheSelectedAccountSection() {
+        val signedIn = mutableStateOf(false)
+        val opened = mutableListOf<AccountSection>()
+        lateinit var model: HongguoViewModel
+        lateinit var updater: UpdateViewModel
+        compose.runOnIdle {
+            val provider = ViewModelProvider(compose.activity)
+            model = provider[HongguoViewModel::class.java]
+            updater = provider[UpdateViewModel::class.java]
+        }
+        compose.setContent {
+            HongguoTheme(applyToWindow = false) {
+                MyScreen(HongguoUiState(tab = AppTab.MINE), model, UpdateUiState(), updater,
+                    accountSignedIn = signedIn.value, onOpenAccountSection = { opened.add(it) })
+            }
+        }
+        compose.onNodeWithTag("my_account_card").assertExists()
+        compose.onNodeWithText("云片单").assertDoesNotExist()
+        compose.onNodeWithText("我的预约").assertDoesNotExist()
+
+        compose.runOnIdle { signedIn.value = true }
+        compose.onNodeWithTag("my_reservations").assertTextContains("我的预约").performScrollTo().performClick()
+        compose.onNodeWithTag("my_cloud_library").assertDoesNotExist()
+        compose.onNodeWithTag("my_account_card").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf(AccountSection.RESERVATIONS, AccountSection.FAVORITES), opened) }
+    }
+}
