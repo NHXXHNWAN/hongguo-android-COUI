@@ -580,10 +580,11 @@ private fun AccountCinemaTopBar(
     // clickable). The glow now sits in the bar's glow slot through the shared
     // topBarGlow wiring, driven by the page's COUIScrollBehavior; over the cinema
     // hero the bar keeps its animated solid primary and no glow, as before. The
-    // circle buttons are COUI IconButtons carrying the same animated fill as
-    // their backgroundColor, with the material panel off (material = false): the
-    // disc is the deliberate fill alone, not the fill plus a panel layer whose
-    // filters blow out on flat surfaces (the update page's round-6 blobs).
+    // bar's buttons follow the bar's own two states: off the hero (transparent
+    // bar over the page) they are the library's glass capsules — material panel
+    // on, no fill, the app-wide treatment; over the hero (solid primary bar)
+    // they keep their animated backgroundColor discs with the panel off, the
+    // panel's filters would only draw under the deliberate fill.
     SmallTopAppBar(
         title = if (startup) stringResource(R.string.startup_login_title) else "我的账号",
         modifier = modifier,
@@ -597,6 +598,7 @@ private fun AccountCinemaTopBar(
                     modifier = Modifier.testTag("account_back"),
                     tint = titleColor,
                     iconBackground = if (overHero) buttonBg else Color.Transparent,
+                    material = !overHero,
                 )
             }
         },
@@ -614,8 +616,8 @@ private fun AccountCinemaTopBar(
                 IconButton(
                     onClick = onRefresh,
                     enabled = !busy,
-                    backgroundColor = buttonBg,
-                    material = false,
+                    backgroundColor = if (overHero) buttonBg else Color.Unspecified,
+                    material = !overHero,
                     modifier = Modifier.testTag("account_refresh"),
                 ) {
                     if (busy) {
@@ -630,8 +632,8 @@ private fun AccountCinemaTopBar(
                 Box {
                     IconButton(
                         onClick = { menuOpen = true },
-                        backgroundColor = buttonBg,
-                        material = false,
+                        backgroundColor = if (overHero) buttonBg else Color.Unspecified,
+                        material = !overHero,
                         modifier = Modifier.testTag("account_menu"),
                     ) {
                         Icon(COUIIcons.More, "账号操作", modifier = Modifier.size(18.dp), tint = titleColor)
