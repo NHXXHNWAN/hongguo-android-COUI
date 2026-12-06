@@ -26,17 +26,19 @@ internal fun CouiBackButton(
     description: String = "返回",
     iconBackground: Color = Color.Transparent,
     visible: Boolean = LocalPageActive.current,
-    // The COUI 17 top-bar button material (the IconButton default, and what the COUI
-    // example app's BackNavigationIcon runs with). Off by default here because most
-    // callers layer their own disc behind the arrow (e.g. the detail hero); bars that
-    // want the library treatment — the update page's — opt in.
-    material: Boolean = false,
 ) {
     if (!visible) {
         Spacer(Modifier.size(48.dp))
         return
     }
-    IconButton(onClick = onClick, modifier = modifier.size(48.dp), material = material) {
+    // Bare icon, no COUI material panel (material = false, the IconButton's flat
+    // mode): at this 48dp slot the panel's radius stays the library's 20dp, so the
+    // panel renders as a squircle, and its dodge/luminosity filters over a flat
+    // near-white page blow out into an opaque white shape. The COUI example app's
+    // BackNavigationIcon reads as a bare arrow for the same reason this stays off:
+    // its panel only stays glassy over rich artwork. Callers that need a disc over
+    // artwork pass it as iconBackground instead (e.g. the detail hero).
+    IconButton(onClick = onClick, modifier = modifier.size(48.dp), material = false) {
         Box(
             modifier = Modifier.size(36.dp).background(iconBackground, CircleShape),
             contentAlignment = Alignment.Center,

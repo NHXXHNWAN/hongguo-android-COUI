@@ -145,7 +145,7 @@ class MyPageShortcutsTest {
         }
         compose.setContent {
             HongguoTheme(applyToWindow = false) {
-                MyScreen(HongguoUiState(tab = AppTab.MINE), model, UpdateUiState(), updater,
+                MyScreen(HongguoUiState(tab = AppTab.MINE), model, updater,
                     accountSignedIn = signedIn.value, onOpenAccountSection = { opened.add(it) })
             }
         }
