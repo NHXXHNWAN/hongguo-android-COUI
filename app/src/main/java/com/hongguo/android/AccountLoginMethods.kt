@@ -1,5 +1,14 @@
 package com.hongguo.android
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import com.hongguo.android.ui.AnimatedLoadingSwap
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.rememberAppHaptics
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -134,15 +143,28 @@ internal fun AccountLoginMethods(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            val methodHaptics = rememberAppHaptics()
             LoginMethodPicker(method) { next ->
                 if (method != next) {
+                    methodHaptics(AppHaptic.Tap)
                     model.cancelLogin()
                     method = next
                 }
             }
-            when (method) {
-                LoginMethod.PHONE -> PhoneLoginForm(state, model, phoneDraft, onPhoneChange)
-                LoginMethod.QR -> QrLoginForm(state, model)
+            // 面板内内容切换（第十三轮一致性）：与 ⋮ 菜单的主↔子列表切换同一套做法——
+            // 淡化（fadeSpec）+ 主弹簧尺寸过渡，不再整块硬换；两个表单本身不变。
+            AnimatedContent(
+                targetState = method,
+                transitionSpec = {
+                    fadeIn(AppMotion.fadeSpec()) togetherWith fadeOut(AppMotion.fadeSpec()) using
+                        SizeTransform(clip = false) { _, _ -> AppMotion.springSpec() }
+                },
+                label = "loginMethodSwap",
+            ) { current ->
+                when (current) {
+                    LoginMethod.PHONE -> PhoneLoginForm(state, model, phoneDraft, onPhoneChange)
+                    LoginMethod.QR -> QrLoginForm(state, model)
+                }
             }
         }
     }
@@ -395,11 +417,17 @@ private fun QrLoginForm(state: AccountState, model: AccountViewModel) {
                             .alpha(if (state.qrRemainingSeconds > 0) 1f else .3f)
                             .testTag("account_qr_image"),
                     )
-                } else if (state.busy) {
-                    CircularProgressIndicator(
-                        size = 26.dp,
-                        strokeWidth = 2.dp,
-                        colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = COUITheme.colorScheme.primary),
+                } else {
+                    AnimatedLoadingSwap(
+                        loading = state.busy,
+                        spinner = {
+                            CircularProgressIndicator(
+                                size = 26.dp,
+                                strokeWidth = 2.dp,
+                                colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = COUITheme.colorScheme.primary),
+                            )
+                        },
+                        content = {},
                     )
                 }
             }

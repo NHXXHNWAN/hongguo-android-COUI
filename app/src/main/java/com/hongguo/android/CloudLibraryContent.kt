@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import com.hongguo.android.ui.AppearFade
 import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -330,15 +331,15 @@ private fun AccountLibraryCell(
                         .height(42.dp)
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.66f)))),
                 )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(6.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.5f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+                AppearFade(Modifier.align(Alignment.BottomStart)) {
+                    Box(
+                        modifier = Modifier
+                            .padding(6.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.5f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
                     Text(
                         text = epBadge,
                         color = COUITheme.colorScheme.labelOnColor.copy(alpha = 0.94f),
@@ -346,6 +347,7 @@ private fun AccountLibraryCell(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                     )
+                    }
                 }
             }
         }

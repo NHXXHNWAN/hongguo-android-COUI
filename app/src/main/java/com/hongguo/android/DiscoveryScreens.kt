@@ -23,6 +23,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.PosterSkeletonGrid
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.CouiLazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -125,10 +128,11 @@ internal fun HomeScreen(state: HongguoUiState, model: HongguoViewModel) {
 private fun HomeFeedTabs(state: HongguoUiState, model: HongguoViewModel) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val feeds = listOf(HomeFeed.LATEST to "最新短剧", HomeFeed.COMIC to "漫剧榜单", HomeFeed.GUESS to "推荐")
+        val tabHaptics = rememberAppHaptics()
         TabRow(
             tabs = feeds.map { it.second },
             selectedTabIndex = feeds.indexOfFirst { it.first == state.homeFeed }.coerceAtLeast(0),
-            onTabSelected = { index -> feeds.getOrNull(index)?.let { model.selectHomeFeed(it.first) } },
+            onTabSelected = { index -> tabHaptics(AppHaptic.Tap); feeds.getOrNull(index)?.let { model.selectHomeFeed(it.first) } },
             modifier = Modifier.weight(1f).testTag("home_feed_tabs"),
         )
         IconButton(onClick = model::refreshHome, enabled = !state.home.loading,
@@ -399,7 +403,8 @@ internal fun CatalogSearchEntry(
 /** 筛选 Chip：COUI Chip 默认色（选中 primary 底 + onPrimary 字，未选中 container8 底）。 */
 @Composable
 private fun SelectorChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
-    Chip(selected = selected, onClick = onClick, label = label, modifier = Modifier.testTag(tag))
+    val chipHaptics = rememberAppHaptics()
+    Chip(selected = selected, onClick = { chipHaptics(AppHaptic.Tap); onClick() }, label = label, modifier = Modifier.testTag(tag))
 }
 
 @Composable
@@ -486,12 +491,8 @@ private fun CatalogPoster(card: DramaCard, tag: String, tall: Boolean = false, m
 
 @Composable
 private fun CatalogLoading(label: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        Text(label, Modifier.padding(start = 12.dp), color = COUITheme.colorScheme.labelSecondary,
-            style = COUITheme.textStyles.bodyM)
-    }
+    // 首屏加载骨架（第十三轮）：与首页共用 ui 的 PosterSkeletonGrid，标签文字保留。
+    PosterSkeletonGrid(label)
 }
 
 private fun catalogPosition(positionMs: Long): String {

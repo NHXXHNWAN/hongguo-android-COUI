@@ -1,5 +1,7 @@
 package com.hongguo.android
 
+import androidx.compose.animation.core.animateFloatAsState
+import com.hongguo.android.ui.AppMotion
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -303,7 +305,14 @@ internal fun PlayerGestureHud(
     level: Float,
     modifier: Modifier = Modifier,
 ) {
-    val clamped = level.coerceIn(0f, 1f)
+    // 手势给到的 level 是离散步进值，显示层过一层 microSpring 追随（第十三轮）：
+    // 百分比与条长共用平滑值；真实音量 / 亮度由手势层即时设定，不受显示平滑影响。
+    val smoothLevel by animateFloatAsState(
+        targetValue = level.coerceIn(0f, 1f),
+        animationSpec = AppMotion.microSpringSpec(),
+        label = "gestureHudLevel",
+    )
+    val clamped = smoothLevel.coerceIn(0f, 1f)
     val percent = (clamped * 100f).roundToInt()
     val icon = when (kind) {
         LandscapeGestureKind.BRIGHTNESS -> COUIIcons.Tune
