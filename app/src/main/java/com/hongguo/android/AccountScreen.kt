@@ -191,18 +191,41 @@ internal fun AccountScreen(
         if (pageActive) reportHeroUnderBar(!wide && heroUnderBar)
     }
 
+    // The hero's upward continuation (round 16, replacing round 15's fixed
+    // AccountHeroBackdrop field — see the note where that layer used to be):
+    // a solid-primary strip drawn INSIDE the hero item, above the hero's own
+    // top edge, reaching past the top bar's band. At rest it sits behind the
+    // (primary-over-hero) bar and is invisible; it scrolls WITH the item, so
+    // it can never paint a second copy of anything; and when a pull-down,
+    // overscroll bounce or IME relayout displaces the list, the strip covers
+    // the exposed span with the hero's own top tone instead of the page's
+    // light background. Both hero variants start with solid primary at their
+    // top edge, so the junction is seamless. Height = the bar's band
+    // (statusTop + 62dp estimate) plus a margin; any excess hides behind the
+    // bar, and the round-13 recording's worst crack (~210px ≈ 80dp) stays
+    // well inside it.
+    val heroTopExtension = statusTop + 78.dp
     val identityItems: LazyListScope.() -> Unit = {
         item(key = "account_hero") {
-            when {
-                signedIn -> AccountSignedInHero(state = state, onAccountSettings = onAccountSettings)
-                sessionStatus == AccountSessionStatus.WEBSITE_ONLY -> AccountBrandHero(title = "官网已登录，账号待连接")
-                else -> AccountBrandHero(
-                    title = when (sessionStatus) {
-                        AccountSessionStatus.NEEDS_VERIFICATION -> "账号需要重新验证"
-                        AccountSessionStatus.RESTORING -> "正在确认已保存账号"
-                        else -> "登录红果账号"
-                    },
+            Box(Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(heroTopExtension)
+                        .offset(y = -heroTopExtension)
+                        .background(COUITheme.colorScheme.primary),
                 )
+                when {
+                    signedIn -> AccountSignedInHero(state = state, onAccountSettings = onAccountSettings)
+                    sessionStatus == AccountSessionStatus.WEBSITE_ONLY -> AccountBrandHero(title = "官网已登录，账号待连接")
+                    else -> AccountBrandHero(
+                        title = when (sessionStatus) {
+                            AccountSessionStatus.NEEDS_VERIFICATION -> "账号需要重新验证"
+                            AccountSessionStatus.RESTORING -> "正在确认已保存账号"
+                            else -> "登录红果账号"
+                        },
+                    )
+                }
             }
         }
     }
@@ -504,7 +527,6 @@ internal fun AccountScreen(
     Row(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard)) {
         if (wide) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                AccountHeroBackdrop(titleHeight)
                 CouiLazyColumn(
                     state = identityList,
                     modifier = Modifier.fillMaxSize().then(recordedPane)
@@ -517,7 +539,6 @@ internal fun AccountScreen(
             Box(Modifier.width(1.dp).fillMaxHeight().background(COUITheme.colorScheme.divider))
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            if (!wide) AccountHeroBackdrop(titleHeight)
             CouiLazyColumn(
                 state = if (wide) rightList else portraitList,
                 modifier = Modifier.fillMaxSize().then(if (wide) Modifier else recordedPane)
@@ -551,47 +572,16 @@ internal fun AccountScreen(
     )
 }
 
-/**
- * The blue continuity field behind the account page's lists (round 15).
- *
- * Root cause of the white crack in the round-13 acceptance recording: the top
- * bar is a fixed overlay, but the blue brand hero is an item INSIDE the
- * scrollable list. Anything that displaces the list's content downward — the
- * COUI overscroll bounce on this short page, an IME-driven relayout, a scroll
- * restoration — moves the hero's top edge away from the bar's bottom edge, and
- * the strip between them showed the page's light background: a white crack
- * between two blue blocks, widening and closing as the displacement changed
- * (about 100px, closed, then about 210px within t=4–8s of the recording),
- * with the hero and the card below visibly jumping along.
- *
- * This field is painted behind the list, anchored to the page top: solid
- * primary through the bar's band, then the hero's own gradient family
- * (primary → primaryText → page background) across the hero's resting span
- * plus a generous displacement allowance below it. At rest the hero covers
- * it exactly and it is invisible; the moment the hero is displaced, the
- * exposed strip shows this field — blue continuous with the bar above and
- * the hero below — instead of white. Scroll, overscroll and IME can no
- * longer crack the page open. Placed in both list containers (portrait and
- * the wide identity pane), which share the same hero-in-list structure.
- */
-@Composable
-private fun AccountHeroBackdrop(topInset: Dp) {
-    val colors = COUITheme.colorScheme
-    // The hero's resting span below the bar plus the displacement allowance.
-    // The tail of the gradient is covered by the hero and the login card at
-    // rest, so only the blue family in the upper span is ever seen.
-    val heroSpan = 300.dp
-    val span = topInset + heroSpan
-    val brush = remember(colors.primary, colors.primaryText, colors.backgroundWithCard, topInset) {
-        Brush.verticalGradient(
-            0f to colors.primary,
-            (topInset / span).coerceIn(0f, 1f) to colors.primary,
-            ((topInset + 150.dp) / span).coerceIn(0f, 1f) to colors.primaryText,
-            1f to colors.backgroundWithCard,
-        )
-    }
-    Box(Modifier.fillMaxWidth().height(span).background(brush))
-}
+// Round 15's fixed blue field behind these lists (AccountHeroBackdrop) was
+// removed in round 16 at the user's direction — no stacked background layers:
+// it was visible at rest (the login card floated on a blue gradient field the
+// design never had) and it duplicated the hero's gradient behind the list.
+// The white-crack protection it provided now lives inside the hero item
+// itself: a solid-primary strip extending above the hero's top edge (see
+// heroTopExtension at the identityItems definition), which scrolls with the
+// item and therefore can never become a second copy of the hero. The hero's
+// own bottom edge already melts primary → primaryText → page background, so
+// the banner-to-background junction is a gradient transition, not a layer.
 
 @Composable
 private fun AccountCinemaTopBar(
