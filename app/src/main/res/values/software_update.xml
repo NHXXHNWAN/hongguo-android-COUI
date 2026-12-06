@@ -1,5 +1,5 @@
 <resources>
-    <string name="update_title">软件更新</string>
+    <string name="update_title">关于软件</string>
     <string name="update_back">返回</string>
     <string name="update_more">更多选项</string>
     <string name="update_hero_app">红果独立版</string>

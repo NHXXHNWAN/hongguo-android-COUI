@@ -1160,8 +1160,11 @@ private fun PlayerLockButton(locked: Boolean, modifier: Modifier, onClick: () ->
     val label = if (locked) "解锁" else "锁屏"
     // The lock toggle is a button, so it is COUI's Button (the library component for
     // the ColorOS control), not a clickable Surface: same panel fill, 14.dp corners
-    // and 48×54 footprint, with the icon-over-label column as its content. The press
-    // scale is off — the rail control sits in a fixed cell (see Button's KDoc).
+    // and 48×54 footprint, with the icon-over-label column as its content — and the
+    // Button's full press treatment (press scale + material layer) left ON. Round 4
+    // passed pressScaleEnabled = false here, which made the swap from the
+    // hand-drawn Surface imperceptible; the scale is a draw-time transform, so the
+    // fixed rail cell's layout is not disturbed by it.
     Button(
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(
@@ -1172,7 +1175,6 @@ private fun PlayerLockButton(locked: Boolean, modifier: Modifier, onClick: () ->
         minWidth = 48.dp,
         minHeight = 54.dp,
         insideMargin = PaddingValues(0.dp),
-        pressScaleEnabled = false,
         modifier = modifier
             .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal))
             .padding(start = 12.dp)

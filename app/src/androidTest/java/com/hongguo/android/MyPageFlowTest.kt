@@ -66,11 +66,12 @@ class MyPageFlowTest {
             compose.onNodeWithTag("settings_preload").performScrollTo().performClick()
             compose.onNodeWithTag("playback_back").performScrollTo().performClick()
             compose.onNodeWithTag("settings_back").performScrollTo().performClick()
-            // Round 4: the 关于软件 entry is gone — since the two pages merged, the
-            // merged page keeps a single entry (软件更新 / update_check). The about
-            // content is asserted on that page below instead of via a my_about click.
-            compose.onNodeWithTag("my_about").assertDoesNotExist()
-            compose.onNodeWithTag("update_check").performScrollTo().performClick()
+            // Round 5 reversal: the merged page's single entry is 关于软件
+            // (my_about) — round 4 kept 软件更新 (update_check) instead, and the
+            // user reversed that choice. The 软件更新 entry must not exist; the
+            // merged page (update UI + about content) opens from 关于软件.
+            compose.onNodeWithTag("update_check").assertDoesNotExist()
+            compose.onNodeWithTag("my_about").performScrollTo().performClick()
             compose.onNodeWithTag("about_screen").assertExists()
             compose.onNodeWithTag("update_page").assertExists()
             compose.onNodeWithTag("settings_auto_update").assertDoesNotExist()
