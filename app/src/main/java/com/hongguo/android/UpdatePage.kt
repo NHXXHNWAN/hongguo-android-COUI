@@ -60,7 +60,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.hongguo.android.ui.coui.CouiBackButton
 import com.hongguo.android.ui.coui.couiVerticalScroll
-import com.hongguo.android.ui.coui.rememberMaterialBackdropProvider
 import com.hongguo.android.ui.coui.topBarGlow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -132,7 +131,6 @@ import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.ViewBlurStyle
 import io.github.suqi8.coui.kmp.blur.couiViewBlur
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
-import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.ExpandLess
@@ -260,10 +258,6 @@ private fun UpdatePageContent(
     val artwork = rememberPageBackdrop()
     val page = rememberPageBackdrop()
     val popupMaterial = rememberPopupMaterialBlur(page)
-    // The bar sits in the Scaffold's topBar slot, outside the recorded content, so
-    // its buttons get the page backdrop as their material backdrop — the same
-    // provision CouiScreenHost makes for its top bar.
-    val materialBackdrop = rememberMaterialBackdropProvider(page)
     // The aurora artwork's Ken Burns drift, shared by the inset card's picture and
     // the full-bleed layer it hands over to, so the two crops move as one.
     val artworkDrift = rememberAuroraDriftModifier()
@@ -322,42 +316,53 @@ private fun UpdatePageContent(
     Scaffold(
         modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("update_page"),
         topBar = {
-            CompositionLocalProvider(LocalMaterialBackdrop provides materialBackdrop) {
-                SmallTopAppBar(
-                    title = stringResource(R.string.update_title),
-                    color = if (page != null) Color.Transparent
-                        else if (expanded) UpdateNight else colors.backgroundWithCard,
-                    titleColor = barTint,
-                    glow = topBarGlow(
-                        scrollBehavior, page,
-                        baseColor = if (expanded) UpdateNight else colors.backgroundWithCard,
-                        dark = expanded || colors.isDark,
-                    ),
-                    scrollBehavior = scrollBehavior,
-                    navigationIcon = {
-                        CouiBackButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.testTag("coui_back"),
-                            tint = barTint,
-                            description = stringResource(R.string.update_back),
-                            material = true,
-                        )
-                    },
-                    actions = {
-                        Box {
-                            IconButton(
-                                onClick = { if (showMenu) closeMenu() else showMenu = true },
-                                modifier = Modifier.testTag("update_more"),
-                            ) {
-                                Icon(COUIIcons.More, stringResource(R.string.update_more), Modifier.size(24.dp), tint = barTint)
-                            }
-                            CompositionLocalProvider(LocalPopupMaterialBlur provides popupMaterial) {
-                                UpdateMenu(state, model, showMenu, showRoutes, { showRoutes = true }, ::closeMenu)
-                            }
+            // No LocalMaterialBackdrop around the bar: the COUI example app
+            // (AppPageScaffold) provides that only to its bottom chrome, never to
+            // the top bar, and the bar's buttons here run bare (material = false) —
+            // with the material panel on, its dodge/luminosity filters over this
+            // page's flat near-white surface blow out into an opaque white shape
+            // (a squircle at CouiBackButton's 48dp slot, whose panel radius stays
+            // the library's 20dp), nothing like the glass disc the panel draws
+            // over the example's artwork.
+            SmallTopAppBar(
+                title = stringResource(R.string.update_title),
+                color = if (page != null) Color.Transparent
+                    else if (expanded) UpdateNight else colors.backgroundWithCard,
+                titleColor = barTint,
+                glow = topBarGlow(
+                    scrollBehavior, page,
+                    baseColor = if (expanded) UpdateNight else colors.backgroundWithCard,
+                    dark = expanded || colors.isDark,
+                ),
+                scrollBehavior = scrollBehavior,
+                navigationIcon = {
+                    CouiBackButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("coui_back"),
+                        tint = barTint,
+                        description = stringResource(R.string.update_back),
+                    )
+                },
+                actions = {
+                    Box {
+                        // Open-only, like the COUI demo's popup anchors and this
+                        // app's account menu: closing is the popup's own job (its
+                        // full-screen outside-tap catcher, item selection, back).
+                        // A toggle here races the popup's dismiss on the same tap
+                        // and reopens the menu the tap was meant to close.
+                        IconButton(
+                            onClick = { showMenu = true },
+                            modifier = Modifier.testTag("update_more"),
+                            material = false,
+                        ) {
+                            Icon(COUIIcons.More, stringResource(R.string.update_more), Modifier.size(24.dp), tint = barTint)
                         }
-                    },
-                )
-            }
+                        CompositionLocalProvider(LocalPopupMaterialBlur provides popupMaterial) {
+                            UpdateMenu(state, model, showMenu, showRoutes, { showRoutes = true }, ::closeMenu)
+                        }
+                    }
+                },
+            )
         },
         snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
     ) { innerPadding ->
@@ -976,6 +981,7 @@ private fun UpdateNoteSection(section: ReleaseNoteSection, initiallyExpanded: Bo
                 IconButton(
                     onClick = { expanded = !expanded }, modifier = Modifier.size(40.dp)
                         .semantics { stateDescription = notesState },
+                    material = false,
                 ) {
                     Box(Modifier.size(34.dp).background(Color.White.copy(alpha = .08f), CircleShape), contentAlignment = Alignment.Center) {
                         UpdateChevron(if (expanded) stringResource(R.string.update_collapse_notes) else stringResource(R.string.update_expand_notes), expanded)
@@ -1021,9 +1027,17 @@ private fun UpdateMenu(
     onOpenRoutes: () -> Unit,
     onClose: () -> Unit,
 ) {
+    // Dismissal follows the COUI demo / this app's account menu exactly: default
+    // renderInRootScaffold (the popup registers in the root Scaffold's host) and
+    // NO popupModifier. ListPopupLayout applies popupModifier to the popup's
+    // full-screen outside-tap catcher Box before fillMaxSize, so the previous
+    // widthIn(max = 260.dp) shrank the catcher to a 260dp strip — taps on the
+    // right side of the screen, the ⋮ anchor included, never reached the dismiss
+    // detector and the menu felt impossible to close. The menu's own width is
+    // governed by minWidth and the layout's available-width measurement.
     OverlayListPopup(
         show = show, alignment = PopupPositionProvider.Align.End, onDismissRequest = onClose,
-        popupModifier = Modifier.widthIn(max = 260.dp), minWidth = 176.dp, renderInRootScaffold = false,
+        minWidth = 176.dp,
     ) {
         ListPopupColumn {
             // The rows are the popup's own row component — DropdownImpl, the row
