@@ -498,7 +498,10 @@ private fun RailAction(icon: ImageVector, label: String, tint: Color = COUITheme
                        tag: String, onClick: () -> Unit) {
     // A rail action is an icon-over-label button: COUI's Button with a transparent
     // fill (the rail floats over the video), not a clickable Column assembled by
-    // hand. The label keeps its shadow for legibility over the picture.
+    // hand. The label keeps its shadow for legibility over the picture. The
+    // Button's press scale stays ON (round 4 disabled it, which erased the felt
+    // difference from the hand-drawn version; the scale is draw-time only and
+    // does not move the rail's layout).
     Button(
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(color = Color.Transparent, contentColor = tint),
@@ -506,7 +509,6 @@ private fun RailAction(icon: ImageVector, label: String, tint: Color = COUITheme
         minWidth = 48.dp,
         minHeight = ButtonDefaults.MinHeightSmall,
         insideMargin = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-        pressScaleEnabled = false,
         modifier = Modifier.testTag(tag),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {

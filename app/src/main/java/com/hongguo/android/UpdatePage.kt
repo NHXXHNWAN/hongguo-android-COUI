@@ -7,8 +7,15 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -71,11 +78,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -101,6 +110,7 @@ import com.hongguo.android.ui.coui.rememberPageBackdrop
 import com.hongguo.android.ui.coui.rememberPopupMaterialBlur
 import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -115,6 +125,8 @@ import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Switch
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.glowScrollOffsetPx
+import io.github.suqi8.coui.kmp.basic.rememberTopAppBarState
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.TopAppBarGlow
 import io.github.suqi8.coui.kmp.blur.ViewBlurStyle
@@ -235,6 +247,14 @@ private fun UpdatePageContent(
     // animates between comes from this state or from BuildConfig, never from a constant.
     val target = state.update ?: readOnlyRelease?.takeIf { it.isNewerThan(BuildConfig.VERSION_CODE.toLong()) }
     val scroll = rememberScrollState()
+    // The toolbar glow is driven by a COUI scroll behavior, wired the way the COUI
+    // example app drives it (example/shared/src/commonMain/kotlin/ui/AppPage.kt,
+    // AppPageTopBar): a COUIScrollBehavior whose state tracks the content scrolling
+    // beneath the bar. This page's toolbar is pinned, so the state starts with
+    // heightOffsetLimit = 0 — the value SmallTopAppBar itself forces onto the shared
+    // behavior for a pinned bar — which means the behavior never consumes scroll to
+    // collapse a bar that is not there; it only reports the scrolled distance.
+    val scrollBehavior = COUIScrollBehavior(state = rememberTopAppBarState(initialHeightOffsetLimit = 0f))
     val scrolled by remember(scroll) { derivedStateOf { scroll.value > 0 } }
     var headerHeight by remember { mutableStateOf(0) }
     var footerHeight by remember { mutableStateOf(0) }
@@ -331,11 +351,12 @@ private fun UpdatePageContent(
                 Column(
                     modifier = Modifier.align(Alignment.TopCenter).fillMaxSize().windowInsetsPadding(horizontalInsets)
                         // The nested-scroll variant also receives drags when the page fits entirely.
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .couiVerticalScroll(scroll)
                         .padding(top = headerSpace, bottom = bottomSpace + 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    UpdateHeroCard(state, target, phase, expansion, heroHeight, heroInset, heroRadius, heroShift, model::checkForUpdates)
+                    UpdateHeroCard(state, target, phase, expansion, heroHeight, heroInset, heroRadius, heroShift, model::checkForUpdates, model::downloadUpdate)
                     AnimatedVisibility(
                         visible = phase <= 1,
                         enter = fadeIn(tween(200)),
@@ -374,25 +395,37 @@ private fun UpdatePageContent(
                 tween(420), label = "update bar tint",
             )
             val shade by animateFloatAsState(if (scrolled) 1f else 0f, label = "update toolbar")
-            // The toolbar wears the COUI progressive glow in both states, wired with the
-            // same values as the shared topBarGlow() bridge in CouiBlur.kt (the COUI
-            // example wiring every CouiPageTopBar uses): the 18.dp blur radius and the
-            // backgroundWithCard base the backdrop itself is cleared with. This page
-            // used to omit blurRadiusPx — the glow fell back to the library default of
-            // 30 raw pixels (≈10.dp), a much weaker blur than every other page — and
-            // tinted the sheet with colors.background, which is not the page surface
-            // color the glow is specified against. Without a backdrop (blur
-            // unavailable) it falls back to an animated shade in the state's own color.
+            // The toolbar wears the COUI progressive glow in both states, wired
+            // parameter-for-parameter after the COUI example app (suqi8/coui,
+            // example/shared/src/commonMain/kotlin/ui/AppPage.kt — AppPageTopBar,
+            // whose backdrop is utils/PageUtils.kt's rememberBlurBackdrop, the same
+            // drawRect(backgroundWithCard) recording this page's rememberPageBackdrop
+            // makes):
+            //   scrollOffsetPx = scrollBehavior.glowScrollOffsetPx() — the behavior's
+            //     own report, not the raw ScrollState value this page used before;
+            //   blurRadiusPx omitted — the library default, TopAppBarGlowDefaults
+            //     .BlurRadiusPx = 30 raw pixels (COUI 17's createGradientBlurEffect(30,
+            //     0, true, 3) token). Round 4 overrode it with 18.dp.toPx() (≈54 raw
+            //     px), which is not a value COUI uses anywhere;
+            //   baseColor = backgroundWithCard in State 1 (the sample's value, and the
+            //     color the backdrop itself is cleared with); State 2's bar floats
+            //     over the night artwork, so its sheet is UpdateNight — the KDoc's
+            //     "the same color as the app bar" applied to that state;
+            //   isDark follows the surface under the bar (the artwork is dark in both
+            //     themes once expanded).
+            // The glow's host Box spans exactly the pinned bar band (status-bar inset
+            // included, via the Row's insets padding), which is how SmallTopAppBar
+            // hosts the glow in the library. Without a backdrop (blur unavailable)
+            // the bar falls back to an animated shade in the state's own color.
             Box(Modifier.fillMaxWidth()
                 .then(if (page == null) Modifier.background((if (expanded) UpdateNight else colors.backgroundWithCard).copy(alpha = .94f * shade)) else Modifier)
                 .onSizeChanged { headerHeight = it.height }) {
                 if (page != null) {
                     TopAppBarGlow(
                         backdrop = page,
-                        scrollOffsetPx = scroll.value.toFloat(),
+                        scrollOffsetPx = scrollBehavior.glowScrollOffsetPx(),
                         isDark = expanded || colors.isDark,
                         baseColor = if (expanded) UpdateNight else colors.backgroundWithCard,
-                        blurRadiusPx = with(density) { 18.dp.toPx() },
                         enabled = true,
                     )
                 }
@@ -464,6 +497,7 @@ private fun UpdateHeroCard(
     radius: Dp,
     shift: Dp,
     onCheck: () -> Unit,
+    onDownload: () -> Unit,
 ) {
     // The morph's two ends are both data: the installed version while State 1 rests, the
     // found release's version from phase 1 on — flipped inside the still-inset card.
@@ -481,19 +515,31 @@ private fun UpdateHeroCard(
         tween(560, easing = FastOutSlowInEasing), label = "update digit size",
     )
     // In State 1 the inset card is the page's check-for-updates surface: tapping it
-    // runs the same check as the menu's 重新检查更新 item, with COUI haptic feedback
-    // and a soft white press wash over the artwork (the library's couiPressScale is
-    // internal, and this project suppresses the default ripple). Once the morph has
-    // started (phase >= 1) or a check is already running the card is inert.
+    // runs the same check as the menu's 重新检查更新 item, with COUI haptic feedback.
+    // Once the morph has started (phase >= 1) or a check is already running the
+    // card is inert.
     val haptic = rememberCouiHaptic()
     val pressSource = remember { MutableInteractionSource() }
     val pressed by pressSource.collectIsPressedAsState()
-    val pressWash by animateFloatAsState(if (pressed) .14f else 0f, tween(160), label = "update hero press")
+    // The press response is motion, never a flash: the whole card settles a breath
+    // smaller on a spring, and the aurora's light swells once under the finger and
+    // dies back down on the bloom layer below. (Round 4's flat white wash at 0.14
+    // alpha read as a cheap blink; nothing in this path paints a flat overlay.)
+    val pressScale by animateFloatAsState(
+        if (pressed) .985f else 1f,
+        spring(dampingRatio = .72f, stiffness = Spring.StiffnessMediumLow), label = "update hero press scale",
+    )
+    val pressBloom by animateFloatAsState(
+        if (pressed) 1f else 0f,
+        spring(dampingRatio = .58f, stiffness = Spring.StiffnessLow), label = "update hero press bloom",
+    )
     Box(
         Modifier.widthIn(max = UpdateWidth).fillMaxWidth().padding(horizontal = inset).padding(top = 6.dp),
     ) {
         Box(
-            Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(radius))
+            Modifier.fillMaxWidth().height(height)
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                .clip(RoundedCornerShape(radius))
                 .clickable(
                     interactionSource = pressSource,
                     indication = null,
@@ -511,6 +557,27 @@ private fun UpdateHeroCard(
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxSize().alpha(1f - expansion),
             )
+            // The artwork is not a still: two aurora hues drift across it on slow
+            // loops, so the light in the card is never quite at rest.
+            UpdateAuroraDrift(Modifier.fillMaxSize().alpha(1f - expansion))
+            // The press bloom: a warm swell of light that grows out of the artwork
+            // while the finger is down and settles back as it lifts — the second
+            // half of the press response, paired with the card's spring scale.
+            if (pressBloom > 0f) {
+                Box(
+                    Modifier.fillMaxSize().alpha((1f - expansion) * pressBloom)
+                        .graphicsLayer {
+                            val swell = 1f + .18f * pressBloom
+                            scaleX = swell
+                            scaleY = swell
+                        }
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, UpdateDigitWarm.copy(alpha = .30f), Color.Transparent),
+                            ),
+                        ),
+                )
+            }
             // One artwork, two treatments: the installed version's warm wash crossfades
             // into the found release's deeper night treatment during the in-card morph.
             Box(
@@ -544,18 +611,77 @@ private fun UpdateHeroCard(
                 visible = phase <= 1,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
                 enter = fadeIn(tween(200)), exit = fadeOut(tween(180)),
-            ) { UpdateStatusPill(state, target != null) }
-            // The press wash: drawn last so it lights the whole card while pressed.
-            if (pressWash > 0f) {
-                Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = pressWash)))
+            ) {
+                // The pill is its own component with its own tap target (see
+                // UpdateStatusPill): it acts on the state it displays, and its
+                // taps are consumed there, never reaching the card's tap-to-check
+                // underneath. The action follows the displayed state: a found
+                // release starts the download flow (the same call the State 2
+                // bottom button makes); every other resting state re-checks;
+                // while checking, or once the morph has started, it is inert.
+                val pillAction: (() -> Unit)? = when {
+                    phase != 0 || state.checking -> null
+                    target != null -> onDownload
+                    else -> onCheck
+                }
+                UpdateStatusPill(state, target != null, pillAction)
             }
         }
     }
 }
 
-/** The glass pill inside the hero card: checking, found, up-to-date — the State 1 status. */
+/**
+ * The slow life of the State 1 artwork: two soft aurora hues (a warm amber and a
+ * violet) drift diagonally across the card on independent, seconds-long loops —
+ * an 11 s sweep and a 7.3 s breathing of the hues' strength — so the light in the
+ * picture is never quite still. The amplitudes stay small; the layer is artwork,
+ * not chrome (its hues are artwork colors in the UpdateNight family, not UI
+ * tokens), and callers fade it out with the rest of the card's layers as the
+ * expansion hands over to the full-bleed aurora.
+ */
 @Composable
-private fun UpdateStatusPill(state: UpdateUiState, hasTarget: Boolean) {
+private fun UpdateAuroraDrift(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "update aurora drift")
+    val sweep by transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(11_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "update aurora sweep",
+    )
+    val breathe by transition.animateFloat(
+        initialValue = .55f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(7_300, easing = LinearEasing), RepeatMode.Reverse),
+        label = "update aurora breathe",
+    )
+    Box(
+        modifier.background(
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color(0xFFFF8A3D).copy(alpha = .13f * breathe),
+                    Color(0xFF8A6CFF).copy(alpha = .11f * breathe),
+                    Color.Transparent,
+                ),
+                start = Offset(-320f + 560f * sweep, -80f),
+                end = Offset(240f + 560f * sweep, 420f),
+            ),
+        ),
+    )
+}
+
+/**
+ * The glass pill inside the hero card: checking, found, up-to-date — the State 1
+ * status, and the page's single source of it (no second status line exists under
+ * the card). The pill is its own component, not a label riding on the card: it
+ * carries its own tap target — its own interaction source, a spring press scale
+ * and a COUI haptic tick, the same press language as the card itself — and its
+ * clickable consumes the tap, so a press on the pill never falls through to the
+ * card's tap-to-check underneath. [onAction] is the primary action for the state
+ * the pill displays (the caller maps: found → download, resting states → check),
+ * or null while a check is running or the morph has started, when the pill is
+ * inert and shows no press response at all.
+ */
+@Composable
+private fun UpdateStatusPill(state: UpdateUiState, hasTarget: Boolean, onAction: (() -> Unit)?) {
     val text = when {
         state.checking -> stringResource(R.string.update_detecting)
         hasTarget -> stringResource(R.string.update_found_new)
@@ -563,9 +689,31 @@ private fun UpdateStatusPill(state: UpdateUiState, hasTarget: Boolean) {
         state.publishedRelease != null -> stringResource(R.string.update_latest)
         else -> stringResource(R.string.update_not_checked)
     }
+    val haptic = rememberCouiHaptic()
+    val pressSource = remember { MutableInteractionSource() }
+    val pressed by pressSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        if (pressed) .96f else 1f,
+        spring(dampingRatio = .72f, stiffness = Spring.StiffnessMediumLow), label = "update pill press scale",
+    )
     Row(
-        Modifier.clip(CircleShape).background(Color.White.copy(alpha = .16f))
+        Modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .clip(CircleShape).background(Color.White.copy(alpha = .16f))
             .border(1.dp, Color.White.copy(alpha = .28f), CircleShape)
+            .then(
+                if (onAction != null) {
+                    Modifier.clickable(
+                        interactionSource = pressSource,
+                        indication = null,
+                        role = Role.Button,
+                    ) {
+                        haptic(CouiHapticEffect.Switch)
+                        onAction()
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -680,10 +828,10 @@ private fun UpdateStateOneDetails(
                 style = styles.bodyM, color = colors.labelPrimary,
             )
         }
-        val status = state.status
-        if (!state.checking && state.error == null && status.isNotBlank()) {
-            Text(status, Modifier.padding(top = 10.dp), style = styles.description, color = colors.labelSecondary)
-        }
+        // No status line under the version string: the glass pill inside the hero
+        // card is the single source of update status on this page (checking /
+        // found / up-to-date / failed). This block used to repeat state.status
+        // here, so the same state showed twice on one screen.
         if (state.error != null) {
             // The error block keeps its night-card styling (its texts are written for it)
             // as a dark card on State 1's plain background.
