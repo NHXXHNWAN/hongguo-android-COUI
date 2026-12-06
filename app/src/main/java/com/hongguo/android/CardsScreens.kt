@@ -111,7 +111,7 @@ internal fun CardsHome(state: HongguoUiState, model: HongguoViewModel) {
         topBarStyle = CouiTopBarStyle.Section,
         wide = isWideWindow(),
         actions = {
-            IconButton(onClick = { model.openPlayHistory() }, modifier = Modifier.testTag("cards_history")) {
+            IconButton(onClick = { model.openPlayHistory() }, modifier = Modifier.testTag("cards_history"), material = false) {
                 Icon(COUIIcons.Recent, "观看历史", tint = colors.labelPrimary)
             }
         },
