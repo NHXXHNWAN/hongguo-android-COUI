@@ -1,5 +1,14 @@
 package com.hongguo.android
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import com.hongguo.android.ui.AnimatedIconSwap
+import com.hongguo.android.ui.AnimatedLoadingSwap
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.CouiBackButton
 import com.hongguo.android.ui.coui.CouiScreenHost
 import com.hongguo.android.ui.coui.topBarColor
@@ -137,7 +146,7 @@ private fun CinemaDetailContent(
     val coverUrl = coverCandidates.firstOrNull { it !in failedCoverUrls }.orEmpty()
     val coverContext = LocalContext.current
     val coverRequest = remember(coverContext, coverUrl) {
-        coverUrl.takeIf(String::isNotEmpty)?.let { ImageRequest.Builder(coverContext).data(it).crossfade(true).build() }
+        coverUrl.takeIf(String::isNotEmpty)?.let { ImageRequest.Builder(coverContext).data(it).crossfade(AppMotion.ImageCrossfadeMillis).build() }
     }
     var posterLoaded by remember(card.id, coverUrl) { mutableStateOf(false) }
     val title = detail?.title?.takeIf { it.isNotBlank() } ?: card.title
@@ -576,8 +585,9 @@ private fun DetailActions(
         // Button (the library component for the ColorOS control), not a clickable
         // Surface: same fills, busy spinner and label; the 1.dp outline the Surface
         // carried is kept as a border over the Button's capsule.
+        val favoriteHaptics = rememberAppHaptics()
         Button(
-            onClick = { model.toggleFavorite(card) },
+            onClick = { favoriteHaptics(AppHaptic.Tap); model.toggleFavorite(card) },
             enabled = !busy,
             colors = ButtonDefaults.buttonColors(
                 color = if (favorite) COUITheme.colorScheme.containerRed else COUITheme.colorScheme.cardBackground,
@@ -591,30 +601,44 @@ private fun DetailActions(
                 .testTag("favorite_toggle")
                 .semantics { contentDescription = favoriteLabel },
         ) {
-            if (busy) {
-                CircularProgressIndicator(
-                    colors = ProgressIndicatorDefaults.loadingViewColors(
-                        foregroundColor = favoriteColor, backgroundColor = Color.Transparent,
-                    ),
-                    strokeWidth = 2.dp,
-                    size = 18.dp,
-                )
-            } else {
-                Icon(
-                    imageVector = if (favorite) COUIIcons.FavoritesFill else COUIIcons.Favorites,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = favoriteColor,
+            // 图标 ↔ 转圈与收藏状态互换都走第十三轮的共享状态切换规格（StateSwap.kt），
+            // 不再硬换；文字标签同档淡化。忙碌 / 核对 / 收藏三态与文案一字未动。
+            AnimatedLoadingSwap(
+                loading = busy,
+                spinner = {
+                    CircularProgressIndicator(
+                        colors = ProgressIndicatorDefaults.loadingViewColors(
+                            foregroundColor = favoriteColor, backgroundColor = Color.Transparent,
+                        ),
+                        strokeWidth = 2.dp,
+                        size = 18.dp,
+                    )
+                },
+                content = {
+                    AnimatedIconSwap(favorite) { fav ->
+                        Icon(
+                            imageVector = if (fav) COUIIcons.FavoritesFill else COUIIcons.Favorites,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = if (fav) COUITheme.colorScheme.primaryText else COUITheme.colorScheme.labelPrimary,
+                        )
+                    }
+                },
+            )
+            Spacer(Modifier.width(5.dp))
+            AnimatedContent(
+                targetState = if (uncertain) "核对" else if (favorite) "已收藏" else "收藏",
+                transitionSpec = { fadeIn(AppMotion.stateFadeSpec()) togetherWith fadeOut(AppMotion.stateFadeSpec()) },
+                label = "favoriteToggleLabel",
+            ) { label ->
+                Text(
+                    text = label,
+                    color = favoriteColor,
+                    style = COUITheme.textStyles.bodyM,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                 )
             }
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = if (uncertain) "核对" else if (favorite) "已收藏" else "收藏",
-                color = favoriteColor,
-                style = COUITheme.textStyles.bodyM,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
         }
     }
 }
@@ -789,7 +813,7 @@ private fun DetailPosterLightbox(url: String, title: String, onDismiss: () -> Un
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(true).build(),
+                    model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(AppMotion.ImageCrossfadeMillis).build(),
                     contentDescription = "$title 原图海报",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
@@ -849,7 +873,7 @@ internal fun CastSection(cast: List<CastMember>) {
                     ) {
                         if (member.avatar.isNotBlank()) {
                             AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current).data(member.avatar).crossfade(true).build(),
+                                model = ImageRequest.Builder(LocalContext.current).data(member.avatar).crossfade(AppMotion.ImageCrossfadeMillis).build(),
                                 contentDescription = member.name,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize().clip(CircleShape),
