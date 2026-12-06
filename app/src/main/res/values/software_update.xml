@@ -21,7 +21,7 @@
     <string name="update_background">后台下载</string>
     <string name="update_cancel">取消下载</string>
     <string name="update_failed">暂时无法完成更新</string>
-    <string name="update_fallback">改用%1$s重试</string>
+    <string name="update_fallback">更新线路</string>
     <string name="update_view_details">查看详情</string>
     <string name="update_hide_details">收起详情</string>
     <string name="update_allow_install">去授权并继续安装</string>
