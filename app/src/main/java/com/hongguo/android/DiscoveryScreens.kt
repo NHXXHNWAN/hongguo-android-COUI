@@ -132,7 +132,7 @@ private fun HomeFeedTabs(state: HongguoUiState, model: HongguoViewModel) {
             modifier = Modifier.weight(1f).testTag("home_feed_tabs"),
         )
         IconButton(onClick = model::refreshHome, enabled = !state.home.loading,
-            modifier = Modifier.size(48.dp).testTag("home_refresh")) {
+            modifier = Modifier.size(48.dp).testTag("home_refresh"), material = false) {
             Icon(COUIIcons.Refresh, "刷新首页", tint = COUITheme.colorScheme.labelSecondary)
         }
     }

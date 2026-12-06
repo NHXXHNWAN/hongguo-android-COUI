@@ -269,7 +269,7 @@ class MainActivity : ComponentActivity() {
                                     AppThemeStyle.CARDS -> CardsLibrary(tabState, model, accountModel)
                                     AppThemeStyle.WARM -> LibraryScreen(tabState, model, accountModel)
                                 }
-                                AppTab.MINE -> MyScreen(state, model, updateState, updateModel,
+                                AppTab.MINE -> MyScreen(state, model, updateModel,
                                     accountName = if (accountState.sessionStatus == AccountSessionStatus.WEBSITE_ONLY)
                                         accountState.websiteProfile?.nickname ?: "官网登录已保存" else accountState.profile?.nickname,
                                     accountAvatar = if (accountState.sessionStatus == AccountSessionStatus.WEBSITE_ONLY)
