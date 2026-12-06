@@ -45,6 +45,33 @@ class UpdateSourcesTest {
         }
     }
 
+    @Test fun proxyWrappedSignedGithubAssetIsAccepted() {
+        // The shape gh-proxy actually answers with (verified live against the
+        // v0.8.8-COUI manifest): a redirect to the signed asset address wrapped in
+        // the proxy's own path, signature carried as the query.
+        for (url in listOf(
+            "https://gh-proxy.com/https://release-assets.githubusercontent.com/github-production-release-asset/123/abc?sp=r&sig=fixture",
+            "https://ghfast.top/https://objects.githubusercontent.com/github-production-release-asset/123/abc?sig=fixture",
+        )) {
+            assertEquals(url, UpdateSources.checkedTransportUri(url).toString())
+        }
+        val initial = URI("https://gh-proxy.com/$manifest")
+        val wrapped = "https://gh-proxy.com/https://release-assets.githubusercontent.com/github-production-release-asset/123/abc?sig=fixture"
+        assertEquals(wrapped, UpdateSources.resolveRedirect(initial, wrapped).toString())
+    }
+
+    @Test fun proxyWrappedAssetRejectsEscapesAndForeignHosts() {
+        for (url in listOf(
+            "https://gh-proxy.com/https://release-assets.githubusercontent.com/a/../b?sig=fixture",
+            "https://gh-proxy.com/https://release-assets.githubusercontent.com/a%2fb?sig=fixture",
+            "https://gh-proxy.com/https://release-assets.githubusercontent.com.attacker.example/a?sig=fixture",
+            "https://gh-proxy.com/http://release-assets.githubusercontent.com/a?sig=fixture",
+            "https://gh-proxy.com/https://github.com/O/R/releases/latest/download/update.json?forward=elsewhere",
+        )) {
+            reject { UpdateSources.checkedTransportUri(url) }
+        }
+    }
+
     @Test fun relativeProxyRedirectPreservesEmbeddedHttpsSlashes() {
         val initial = URI("https://ghfast.top/$manifest")
         val tagged = "/https://github.com/OOIUa/hongguo-android/releases/download/v0.4.0/update.json"

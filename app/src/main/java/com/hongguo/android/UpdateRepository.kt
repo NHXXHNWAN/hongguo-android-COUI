@@ -68,9 +68,20 @@ class UpdateRepository internal constructor(private val connectionFactory: (URI)
     private fun fetch(route: UpdateRoute, ensureNotCancelled: () -> Unit): String {
         var uri = transportUri(route.url)
         val direct = route.source == UpdateSource.DIRECT
-        val budgetMillis = if (direct) 8_000L else 15_000L
-        val connectLimit = if (direct) 3_000 else 5_000
-        val readLimit = if (direct) 4_000 else 7_000
+        // One fetch is a chain of up to three sequential connections (latest →
+        // tagged release → signed asset host), each paying DNS + TCP + TLS out of
+        // the same route budget. The old direct profile (8s total, 3s connect /
+        // 4s read caps) let the per-hop caps kill healthy-but-slow handshakes
+        // before the budget ran out — over a VPN each handshake can take seconds,
+        // which is why a check on VPN failed while the same routes answered a
+        // plain HTTP client fine. The per-hop caps now match the proxy profile;
+        // the direct total stays below the proxy total (12s vs 15s) so AUTO's
+        // worst case stays bounded at 12+15+15s, a bound only reached when every
+        // route hangs to timeout — refused connections and DNS failures return
+        // immediately and fall back at once.
+        val budgetMillis = if (direct) 12_000L else 15_000L
+        val connectLimit = 5_000
+        val readLimit = 7_000
         val deadline = System.nanoTime() + budgetMillis * 1_000_000L
         repeat(6) { redirects ->
             ensureNotCancelled()

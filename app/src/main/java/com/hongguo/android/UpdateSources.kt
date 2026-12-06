@@ -35,13 +35,42 @@ object UpdateSources {
         when {
             host == "github.com" -> canonicalUri(raw)
             host in assetHosts -> Unit // GitHub asset redirects contain an expiring signed query.
-            host in proxyHosts.values -> {
-                require(uri.rawQuery == null) { "UPDATE_SOURCE_URL_INVALID" }
-                canonicalUri(uri.rawPath.removePrefix("/"))
-            }
+            host in proxyHosts.values -> validateProxiedUri(uri)
             else -> throw IllegalArgumentException("UPDATE_SOURCE_URL_INVALID")
         }
         return uri
+    }
+
+    /**
+     * A proxy wraps the real URL in its path (`https://gh-proxy.com/https://github.com/…`).
+     * The wrapped address is either the canonical github.com release URL — which must
+     * stay query-free, exactly as [canonicalUri] demands — or one of GitHub's signed
+     * asset hosts, reached when the proxy answers a release request with a redirect to
+     * the asset address wrapped in its own path (`…/https://release-assets.…?sig=…`).
+     * That second shape is what gh-proxy actually returns (verified hop by hop against
+     * the live v0.8.8-COUI manifest): the query is GitHub's expiring signature, the same
+     * trust the direct asset-host branch above already accepts, so it is allowed here —
+     * but only with the path hygiene below. Any other wrapped host, a wrapped proxy, or
+     * a query on the wrapped github.com URL is still rejected: the proxy must never
+     * become a generic forwarder.
+     */
+    private fun validateProxiedUri(uri: URI) {
+        val embeddedRaw = uri.rawPath.removePrefix("/") +
+            (uri.rawQuery?.let { "?$it" } ?: "")
+        val embedded = secureUri(embeddedRaw)
+        when (embedded.host.lowercase(Locale.ROOT)) {
+            "github.com" -> canonicalUri(embeddedRaw)
+            in assetHosts -> validateSignedAssetPath(embedded)
+            else -> throw IllegalArgumentException("UPDATE_SOURCE_URL_INVALID")
+        }
+    }
+
+    /** Path hygiene for a proxy-wrapped signed asset address: no escape segments, no encoded separators. */
+    private fun validateSignedAssetPath(uri: URI) {
+        val path = uri.path.orEmpty()
+        require(path.startsWith('/') && path.none { it.isISOControl() || it == '\\' }) { "UPDATE_SOURCE_URL_INVALID" }
+        require(path.split('/').none { it == "." || it == ".." }) { "UPDATE_SOURCE_URL_INVALID" }
+        require(!uri.rawPath.orEmpty().contains(Regex("%(2f|5c|25)", RegexOption.IGNORE_CASE))) { "UPDATE_SOURCE_URL_INVALID" }
     }
 
     /** Android URI.resolve can collapse the embedded https:// path used by public proxy redirects. */
