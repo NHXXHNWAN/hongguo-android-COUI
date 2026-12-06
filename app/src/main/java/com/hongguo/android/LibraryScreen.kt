@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -129,10 +131,11 @@ internal fun CinemaChaseScreen(
         },
         topBarBottomContent = {
             Column(Modifier.fillMaxWidth()) {
+                val tabHaptics = rememberAppHaptics()
                 TabRow(
                     tabs = listOf("收藏", "历史"),
                     selectedTabIndex = if (history) 1 else 0,
-                    onTabSelected = { model.selectTab(if (it == 0) AppTab.FAVORITES else AppTab.HISTORY) },
+                    onTabSelected = { tabHaptics(AppHaptic.Tap); model.selectTab(if (it == 0) AppTab.FAVORITES else AppTab.HISTORY) },
                     modifier = Modifier.fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 4.dp)

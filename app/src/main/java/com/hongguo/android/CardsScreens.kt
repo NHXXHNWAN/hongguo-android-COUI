@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.PosterSkeletonGrid
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -226,10 +229,11 @@ private fun CardsHomeGrid(state: HongguoUiState, model: HongguoViewModel,
 private fun CardsHomeChannels(state: HongguoUiState, model: HongguoViewModel) {
     // 推荐 is the default and sits last；COUI TabRow 自己处理滚动与下划线。
     val feeds = listOf(HomeFeed.LATEST to "新剧", HomeFeed.COMIC to "漫剧", HomeFeed.GUESS to "推荐")
+    val tabHaptics = rememberAppHaptics()
     TabRow(
         tabs = feeds.map { it.second },
         selectedTabIndex = feeds.indexOfFirst { it.first == state.homeFeed }.coerceAtLeast(0),
-        onTabSelected = { index -> model.selectHomeFeed(feeds[index].first) },
+        onTabSelected = { index -> tabHaptics(AppHaptic.Tap); model.selectHomeFeed(feeds[index].first) },
         modifier = Modifier.fillMaxWidth().testTag("cards_channels"),
     )
 }
@@ -308,13 +312,9 @@ private fun WaterfallCard(card: DramaCard, tag: String, modifier: Modifier = Mod
 
 @Composable
 private fun CardsLoading(label: String) {
-    val colors = COUITheme.colorScheme
-    val styles = COUITheme.textStyles
-    Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(strokeWidth = 2.dp, size = 20.dp)
-        Text(label, Modifier.padding(start = 12.dp), color = colors.labelSecondary, style = styles.bodyM)
-    }
+    // 首屏加载骨架（第十三轮）：与发现 / 片库共用 ui 的 PosterSkeletonGrid，
+    // 不再是转圈 + 内容到达整块硬换；标签文字保留在骨架下方。
+    PosterSkeletonGrid(label)
 }
 
 /**
@@ -484,10 +484,11 @@ private fun CardsDiscoverList(state: HongguoUiState, model: HongguoViewModel, li
 private fun CardsDiscoverGenres(state: HongguoUiState, model: HongguoViewModel) {
     // 原来是手写的分段胶囊 + 滑动 pill；COUI 里胶囊 tab 就是 ChipTabRow。
     val genres = listOf("short_play" to "短剧", "comic_series" to "漫剧", "ai_series" to "AI 剧")
+    val tabHaptics = rememberAppHaptics()
     ChipTabRow(
         tabs = genres.map { it.second },
         selectedTabIndex = genres.indexOfFirst { it.first == state.browseDraft.genre }.coerceAtLeast(0),
-        onTabSelected = { index -> model.changeGenre(genres[index].first) },
+        onTabSelected = { index -> tabHaptics(AppHaptic.Tap); model.changeGenre(genres[index].first) },
         modifier = Modifier.fillMaxWidth().testTag("cards_genres"),
     )
 }
