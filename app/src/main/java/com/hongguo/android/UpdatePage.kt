@@ -324,10 +324,10 @@ private fun UpdatePageContent(
             // the top bar, and the IconButton material panel never reads it (it
             // blends its two filter layers with the canvas beneath the button).
             // The bar's buttons run the panel like the example's
-            // BackNavigationIcon — on by default, a true circle at
-            // CouiBackButton's 48dp slot through its 24dp radius — so the
-            // artwork scrolling beneath the transparent bar shows through the
-            // glass and the touch spotlight answers the finger.
+            // BackNavigationIcon — on by default, at the library-default
+            // 40dp size whose 20dp radius makes the panel a true circle — so
+            // the artwork scrolling beneath the transparent bar shows through
+            // the glass and the touch spotlight answers the finger.
             SmallTopAppBar(
                 title = stringResource(R.string.update_title),
                 color = if (page != null) Color.Transparent
