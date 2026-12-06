@@ -106,6 +106,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.hongguo.android.ui.coui.rememberMaterialBackdropProvider
 import com.hongguo.android.ui.coui.rememberPageBackdrop
 import com.hongguo.android.ui.coui.rememberPopupMaterialBlur
 import io.github.suqi8.coui.kmp.basic.Button
@@ -131,6 +132,8 @@ import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.ViewBlurStyle
 import io.github.suqi8.coui.kmp.blur.couiViewBlur
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
+import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
+import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.ExpandLess
@@ -318,12 +321,13 @@ private fun UpdatePageContent(
         topBar = {
             // No LocalMaterialBackdrop around the bar: the COUI example app
             // (AppPageScaffold) provides that only to its bottom chrome, never to
-            // the top bar, and the bar's buttons here run bare (material = false) —
-            // with the material panel on, its dodge/luminosity filters over this
-            // page's flat near-white surface blow out into an opaque white shape
-            // (a squircle at CouiBackButton's 48dp slot, whose panel radius stays
-            // the library's 20dp), nothing like the glass disc the panel draws
-            // over the example's artwork.
+            // the top bar, and the IconButton material panel never reads it (it
+            // blends its two filter layers with the canvas beneath the button).
+            // The bar's buttons run the panel like the example's
+            // BackNavigationIcon — on by default, a true circle at
+            // CouiBackButton's 48dp slot through its 24dp radius — so the
+            // artwork scrolling beneath the transparent bar shows through the
+            // glass and the touch spotlight answers the finger.
             SmallTopAppBar(
                 title = stringResource(R.string.update_title),
                 color = if (page != null) Color.Transparent
@@ -353,7 +357,6 @@ private fun UpdatePageContent(
                         IconButton(
                             onClick = { showMenu = true },
                             modifier = Modifier.testTag("update_more"),
-                            material = false,
                         ) {
                             Icon(COUIIcons.More, stringResource(R.string.update_more), Modifier.size(24.dp), tint = barTint)
                         }
@@ -526,6 +529,14 @@ private fun UpdateHeroCard(
         if (pressed) 1f else 0f,
         spring(dampingRatio = .58f, stiffness = Spring.StiffnessLow), label = "update hero press bloom",
     )
+    // The status pill's glass base: a recording of this card's artwork stack
+    // alone (the picture, its treatment washes and the flowing light — the
+    // wrapped stack below), handed to the pill through LocalMaterialBackdrop.
+    // The pill and everything above the artwork stay out of the recording, so
+    // the glass under the pill is the picture itself, in the artwork's current
+    // Ken Burns frame — never a copy of the pill.
+    val pillBackdrop = rememberLayerBackdrop()
+    val pillMaterialBackdrop = rememberMaterialBackdropProvider(pillBackdrop)
     Box(
         Modifier.widthIn(max = UpdateWidth).fillMaxWidth().padding(horizontal = inset).padding(top = 6.dp),
     ) {
@@ -543,36 +554,42 @@ private fun UpdateHeroCard(
                     onCheck()
                 },
         ) {
-            // The card's own artwork hands over to the full-bleed layer as the expansion
-            // completes, so the hero zone ends up showing one continuous crop. Both
-            // crops carry the same Ken Burns drift (artworkDrift), so the handover
-            // never jumps.
-            Image(
-                painterResource(R.drawable.update_aurora), contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.fillMaxSize().alpha(1f - expansion).then(artworkDrift),
-            )
-            // One artwork, two treatments: the installed version's warm wash crossfades
-            // into the found release's deeper night treatment during the in-card morph.
-            Box(
-                Modifier.fillMaxSize().alpha(1f - expansion).background(
-                    Brush.verticalGradient(
-                        listOf(UpdateDigitWarm.copy(alpha = .16f * (1f - treatment)), Color.Transparent),
+            // The artwork stack, recorded on its own for the status pill's glass
+            // base (see pillBackdrop above): picture, treatment washes and the
+            // flowing light — everything the pill's glass may show, and nothing
+            // above it (no bloom, no digits, no pill).
+            Box(Modifier.fillMaxSize().layerBackdrop(pillBackdrop)) {
+                // The card's own artwork hands over to the full-bleed layer as the expansion
+                // completes, so the hero zone ends up showing one continuous crop. Both
+                // crops carry the same Ken Burns drift (artworkDrift), so the handover
+                // never jumps.
+                Image(
+                    painterResource(R.drawable.update_aurora), contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize().alpha(1f - expansion).then(artworkDrift),
+                )
+                // One artwork, two treatments: the installed version's warm wash crossfades
+                // into the found release's deeper night treatment during the in-card morph.
+                Box(
+                    Modifier.fillMaxSize().alpha(1f - expansion).background(
+                        Brush.verticalGradient(
+                            listOf(UpdateDigitWarm.copy(alpha = .16f * (1f - treatment)), Color.Transparent),
+                        ),
                     ),
-                ),
-            )
-            Box(
-                Modifier.fillMaxSize().alpha(1f - expansion).background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, UpdateNight.copy(alpha = .34f * treatment)),
+                )
+                Box(
+                    Modifier.fillMaxSize().alpha(1f - expansion).background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, UpdateNight.copy(alpha = .34f * treatment)),
+                        ),
                     ),
-                ),
-            )
-            // The flowing light rides ABOVE the treatment washes: at rest in State 1
-            // the washes are the morph's endpoints (the night wash is fully off, the
-            // warm wash only tints the top), and the drift must read as moving light
-            // over the picture, never as a tint buried under them.
-            UpdateAuroraDrift(Modifier.fillMaxSize().alpha(1f - expansion))
+                )
+                // The flowing light rides ABOVE the treatment washes: at rest in State 1
+                // the washes are the morph's endpoints (the night wash is fully off, the
+                // warm wash only tints the top), and the drift must read as moving light
+                // over the picture, never as a tint buried under them.
+                UpdateAuroraDrift(Modifier.fillMaxSize().alpha(1f - expansion))
+            }
             // The press bloom: a warm swell of light that grows out of the artwork
             // while the finger is down and settles back as it lifts — the second
             // half of the press response, paired with the card's spring scale. The
@@ -620,7 +637,13 @@ private fun UpdateHeroCard(
                     target != null -> onDownload
                     else -> onCheck
                 }
-                UpdateStatusPill(state, target != null, pillAction)
+                // Only the pill receives the material backdrop provider, fed by
+                // the card's artwork-only recording: its COUI Button then fills
+                // itself with the library's backdrop-blur glass (the transparent
+                // preset) — the picture under the pill, nothing of the pill.
+                CompositionLocalProvider(LocalMaterialBackdrop provides pillMaterialBackdrop) {
+                    UpdateStatusPill(state, target != null, pillAction)
+                }
             }
         }
     }
@@ -708,17 +731,36 @@ private fun UpdateAuroraDrift(modifier: Modifier = Modifier) {
 /**
  * The glass pill inside the hero card: checking, found, up-to-date — the State 1
  * status, and the page's single source of it (no second status line exists under
- * the card). The pill is COUI's own Button — the component the COUI example app
- * reaches for over artwork (AboutPage's hero action is a COUI text button with
- * the transparent factory) — given a translucent white container through the
- * primary color factory so it reads as glass on the aurora, with the library's
- * press scale and material layer live. It is its own tap target, separate from
- * the card underneath: the Button's click consumes the tap, so a press on the
- * pill never falls through to the card's tap-to-check. [onAction] is the primary
- * action for the state the pill displays (the caller maps: found → download,
- * resting states → check), or null while a check is running or the morph has
- * started, when the pill is disabled — with the disabled colors set to the same
- * glass white, so the inert pill looks exactly like the live one.
+ * the card). The pill is COUI's own Button, built exactly like the COUI example
+ * app's About hero action (a COUI button with the transparent factory over
+ * artwork), and it is a two-layer glass capsule:
+ *
+ * - Base layer: the Button's backdrop blur. The caller provides a
+ *   [LocalMaterialBackdrop] fed by a recording of the card's artwork stack
+ *   alone, and the transparent preset (25px blur, overlay + luminosity tints)
+ *   replaces the fill — the glass IS the picture beneath the pill, in the
+ *   artwork's current Ken Burns frame, so the capsule looks carved into the
+ *   artwork at rest, mid-scroll, mid-press and mid-morph. With no provider
+ *   (blur off / no runtime shaders) the Button keeps the transparent factory's
+ *   translucent white fill — COUI's own non-blur fallback.
+ * - Sheen layer: the library material layer over the base — edge lighting and
+ *   inner shadow, plus the touch spotlight that glows up under the finger,
+ *   follows it while it drags across the pill, and spreads and fades as it
+ *   lifts (the same `COUISpotLightEffect` the example's capsule runs).
+ *
+ * The pill has exactly ONE outline: the Button's own capsule. The pre-round-6
+ * hand-rolled pill's border ring (`Modifier.border` with a RoundedCornerShape)
+ * is deleted: it sat OUTSIDE the Button's touch-motion layer, so the Button's
+ * capsule slid inside a static ring on every press/drag — the doubled border
+ * at rest and the detached pale twin in the user's recording.
+ *
+ * It is its own tap target, separate from the card underneath: the Button's
+ * click consumes the tap, so a press on the pill never falls through to the
+ * card's tap-to-check. [onAction] is the primary action for the state the pill
+ * displays (the caller maps: found → download, resting states → check), or
+ * null while a check is running or the morph has started, when the pill is
+ * disabled — the transparent factory's disabled colors equal its enabled ones,
+ * so the inert pill looks exactly like the live one.
  */
 @Composable
 private fun UpdateStatusPill(state: UpdateUiState, hasTarget: Boolean, onAction: (() -> Unit)?) {
@@ -730,7 +772,6 @@ private fun UpdateStatusPill(state: UpdateUiState, hasTarget: Boolean, onAction:
         else -> stringResource(R.string.update_not_checked)
     }
     val haptic = rememberCouiHaptic()
-    val glass = Color.White.copy(alpha = .16f)
     Button(
         onClick = {
             haptic(CouiHapticEffect.Switch)
@@ -740,12 +781,8 @@ private fun UpdateStatusPill(state: UpdateUiState, hasTarget: Boolean, onAction:
         minWidth = 0.dp,
         minHeight = 32.dp,
         cornerRadius = 16.dp,
-        colors = ButtonDefaults.buttonColorsPrimary(
-            color = glass, contentColor = Color.White,
-            disabledColor = glass, disabledContentColor = Color.White,
-        ),
+        colors = ButtonDefaults.buttonColorsTransparent(),
         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
-        modifier = Modifier.border(1.dp, Color.White.copy(alpha = .28f), RoundedCornerShape(16.dp)),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

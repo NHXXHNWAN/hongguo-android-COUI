@@ -426,7 +426,6 @@ private fun CinemaDetailContent(
                         onClick = model::closeDetail,
                         modifier = Modifier.testTag("detail_back"),
                         tint = COUITheme.colorScheme.labelOnColor,
-                        iconBackground = Color.Black.copy(alpha = 0.52f),
                     )
                 }
             }
@@ -454,7 +453,6 @@ private fun CinemaDetailContent(
                             onClick = model::closeDetail,
                             modifier = Modifier.testTag("detail_back"),
                             tint = COUITheme.colorScheme.labelOnColor,
-                            iconBackground = Color.Black.copy(alpha = 0.52f),
                         )
                     },
                     scrollBehavior = scrollBehavior,
