@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -58,6 +59,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.hongguo.android.ui.AppMotion
 import com.hongguo.android.ui.coui.CouiBackButton
 import com.hongguo.android.ui.coui.couiVerticalScroll
 import com.hongguo.android.ui.coui.topBarGlow
@@ -76,6 +78,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -87,6 +90,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -103,6 +107,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -369,7 +374,7 @@ private fun UpdatePageContent(
     // the same physics instead of rewinding a tween.
     val expansion by animateFloatAsState(
         if (expanded) 1f else 0f,
-        spring(dampingRatio = .9f, stiffness = Spring.StiffnessMediumLow), label = "update expansion",
+        AppMotion.springSpec(), label = "update expansion",
     )
     val showFooter = !state.checking && (state.error != null || state.downloading || state.downloadedFile != null ||
         state.installPermissionRequired || (phase >= 3 && state.update != null))
@@ -469,19 +474,19 @@ private fun UpdatePageContent(
             val heroExpandedHeight = (maxHeight * .44f).coerceIn(250.dp, 430.dp)
             val heroHeight by animateDpAsState(
                 if (expanded) heroExpandedHeight else 300.dp,
-                spring(dampingRatio = .9f, stiffness = Spring.StiffnessMediumLow), label = "update hero height",
+                AppMotion.springSpec(), label = "update hero height",
             )
             val heroInset by animateDpAsState(
                 if (expanded) 0.dp else 16.dp,
-                spring(dampingRatio = .9f, stiffness = Spring.StiffnessMediumLow), label = "update hero inset",
+                AppMotion.springSpec(), label = "update hero inset",
             )
             val heroRadius by animateDpAsState(
                 if (expanded) 0.dp else 28.dp,
-                spring(dampingRatio = .9f, stiffness = Spring.StiffnessMediumLow), label = "update hero radius",
+                AppMotion.springSpec(), label = "update hero radius",
             )
             val heroShift by animateDpAsState(
                 if (phase >= 3) (-16).dp else 0.dp,
-                spring(dampingRatio = .9f, stiffness = Spring.StiffnessMediumLow), label = "update hero shift",
+                AppMotion.springSpec(), label = "update hero shift",
             )
             val blurHeightLimit = with(density) { maxHeight.roundToPx() }
             val bottomSpace = if (showFooter) with(density) { footerHeight.toDp() }.coerceAtLeast(84.dp)
@@ -523,8 +528,8 @@ private fun UpdatePageContent(
                     }
                     AnimatedVisibility(
                         visible = phase >= 3 && displayedRelease != null,
-                        enter = slideInVertically(spring(dampingRatio = .9f, stiffness = Spring.StiffnessMediumLow)) { it / 3 } + fadeIn(tween(320)),
-                        exit = slideOutVertically(spring(dampingRatio = .9f, stiffness = Spring.StiffnessMediumLow)) { it / 3 } + fadeOut(tween(160)),
+                        enter = slideInVertically(AppMotion.offsetSpring()) { it / 3 } + fadeIn(tween(320)),
+                        exit = slideOutVertically(AppMotion.offsetSpring()) { it / 3 } + fadeOut(tween(160)),
                     ) {
                         Box(Modifier.offset(y = (-16).dp)) {
                             UpdateInfoPanel(state, displayedRelease, sections, model, artwork, blurHeightLimit)
@@ -558,8 +563,8 @@ private fun UpdatePageContent(
             AnimatedVisibility(
                 visible = showFooter,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                enter = slideInVertically(spring(dampingRatio = .9f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(240)),
-                exit = slideOutVertically(spring(dampingRatio = .9f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeOut(tween(140)),
+                enter = slideInVertically(AppMotion.offsetSpring()) { it } + fadeIn(tween(240)),
+                exit = slideOutVertically(AppMotion.offsetSpring()) { it } + fadeOut(tween(140)),
             ) {
                 UpdateActions(
                     state, model, activity,
@@ -600,7 +605,7 @@ private fun UpdateHeroCard(
     val heroVersion = if (phase >= 1 && target != null) updateHeroVersion(target.versionName) else updateHeroVersion()
     val treatment by animateFloatAsState(
         if (phase >= 1) 1f else 0f,
-        spring(dampingRatio = .9f, stiffness = Spring.StiffnessMediumLow), label = "update artwork treatment",
+        AppMotion.springSpec(), label = "update artwork treatment",
     )
     val digitColor by animateColorAsState(
         if (phase >= 1) Color.White else UpdateDigitWarm,
@@ -608,7 +613,7 @@ private fun UpdateHeroCard(
     )
     val digitSize by animateFloatAsState(
         if (phase >= 2) 56f else 64f,
-        spring(dampingRatio = .9f, stiffness = Spring.StiffnessMediumLow), label = "update digit size",
+        AppMotion.springSpec(), label = "update digit size",
     )
     // In State 1 the inset card is the page's check-for-updates surface: tapping it
     // runs the same check as the menu's 重新检查更新 item, with COUI haptic feedback.
@@ -1219,6 +1224,41 @@ private fun UpdateMenu(
         show = show, alignment = PopupPositionProvider.Align.End, onDismissRequest = onClose,
         minWidth = 176.dp,
     ) {
+        // Content-switch transition (twelfth round): the main menu and the route
+        // list used to swap instantly. The transition lives on this wrapper
+        // OUTSIDE ListPopupColumn — animateContentSize springs the panel to the
+        // new content size while the graphicsLayer replays a short fade plus a
+        // directional slide (AppMotion.MenuSwapSlide) on every switch, forward
+        // into the route list and mirrored on the way back. The rows inside the
+        // column are untouched and stay its direct children; wrapping THEM was
+        // the round-11 bug (see the note on the rows below). The popup's own
+        // open/close animation is the library's — ListPopupLayout drives it
+        // with its internal spring waves and this call site passes no
+        // animation overrides, exactly like the account menu.
+        val swapProgress = remember { Animatable(1f) }
+        var swapArmed by remember { mutableStateOf(false) }
+        val swapSign = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+        LaunchedEffect(routes) {
+            if (!swapArmed) {
+                // First composition is the opening itself; the library's enter
+                // animation covers it, so only arm the swap transition here.
+                swapArmed = true
+                return@LaunchedEffect
+            }
+            swapProgress.snapTo(0f)
+            swapProgress.animateTo(1f, AppMotion.springSpec())
+        }
+        Box(
+            Modifier
+                .animateContentSize(AppMotion.sizeSpring())
+                .clipToBounds()
+                .graphicsLayer {
+                    val progress = swapProgress.value
+                    alpha = 0.3f + 0.7f * progress.coerceIn(0f, 1f)
+                    translationX = (1f - progress) * swapSign * (if (routes) 1f else -1f) *
+                        AppMotion.MenuSwapSlide.toPx()
+                },
+        ) {
         ListPopupColumn {
             // The rows are the popup's own row component — DropdownImpl, the row
             // the COUI example app builds its ListPopupColumn menus from
@@ -1301,6 +1341,7 @@ private fun UpdateMenu(
                     Switch(state.automaticChecksEnabled, model::setAutomaticChecksEnabled, Modifier.testTag("settings_auto_update"))
                 }
             }
+        }
         }
     }
 }
