@@ -7,8 +7,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import io.github.suqi8.coui.kmp.basic.ScrollBehavior
 import io.github.suqi8.coui.kmp.basic.glowScrollOffsetPx
@@ -124,21 +122,33 @@ fun panelBlur(style: (isDark: Boolean) -> MaterialBlurStyle): PanelBlur? {
     )
 }
 
+/**
+ * The top bar's condensed-light glow, wired parameter-for-parameter after the COUI
+ * example app (suqi8/coui, example/shared/src/commonMain/kotlin/ui/AppPage.kt,
+ * AppPageTopBar): the offset is the scroll behavior's own [glowScrollOffsetPx]
+ * report (no multiplier — a pinned bar reports the content distance, so the glow
+ * fully reveals after 30dp of scroll), the blur radius is the library default
+ * (TopAppBarGlowDefaults.BlurRadiusPx, COUI 17's 30 raw-pixel token — not a
+ * dp-converted override), and the base is the page surface the backdrop itself is
+ * cleared with, so the glow band and the page share one color in both themes.
+ * [baseColor] / [dark] exist for bars floating over artwork (the update page's
+ * expanded state), whose sheet is not the page surface.
+ */
 @Composable
 internal fun topBarGlow(
     scrollBehavior: ScrollBehavior,
     backdrop: LayerBackdrop? = LocalPageBackdrop.current,
+    baseColor: Color? = null,
+    dark: Boolean? = null,
 ): (@Composable BoxScope.() -> Unit)? {
     if (backdrop == null) return null
     val colors = COUITheme.colorScheme
-    val blurRadius = with(LocalDensity.current) { 18.dp.toPx() }
     return {
         TopAppBarGlow(
             backdrop = backdrop,
-            scrollOffsetPx = (scrollBehavior.glowScrollOffsetPx() * 5f).coerceAtLeast(0f),
-            isDark = colors.isDark,
-            baseColor = colors.backgroundWithCard,
-            blurRadiusPx = blurRadius,
+            scrollOffsetPx = scrollBehavior.glowScrollOffsetPx(),
+            isDark = dark ?: colors.isDark,
+            baseColor = baseColor ?: colors.backgroundWithCard,
             enabled = true,
         )
     }

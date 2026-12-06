@@ -42,16 +42,17 @@ import io.github.suqi8.coui.kmp.basic.Chip
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.InputField
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.TabRow
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TopAppBarSearchSlot
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
 import io.github.suqi8.coui.kmp.icon.extended.ExpandLess
 import io.github.suqi8.coui.kmp.icon.extended.ExpandMore
 import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
-import io.github.suqi8.coui.kmp.icon.extended.Search
 import io.github.suqi8.coui.kmp.icon.extended.Tune
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -88,9 +89,11 @@ internal fun HomeScreen(state: HongguoUiState, model: HongguoViewModel) {
         topBarStyle = CouiTopBarStyle.Section,
         wide = isWideWindow(),
         topBarBottomContent = {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Column(Modifier.fillMaxWidth()) {
+                // 搜索胶囊由 TopAppBarSearchSlot 自带 16dp 页边距，Column 不再重复留边距；
+                // 宽屏的内容源 Tab 仍按原来的 16dp 对齐。
                 CatalogSearchEntry("搜索剧名，发现好故事", "home_search") { model.selectTab(AppTab.SEARCH) }
-                if (wide) HomeFeedTabs(state, model)
+                if (wide) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { HomeFeedTabs(state, model) }
             }
         },
     ) { scope ->
@@ -129,7 +132,7 @@ private fun HomeFeedTabs(state: HongguoUiState, model: HongguoViewModel) {
             modifier = Modifier.weight(1f).testTag("home_feed_tabs"),
         )
         IconButton(onClick = model::refreshHome, enabled = !state.home.loading,
-            modifier = Modifier.size(48.dp).testTag("home_refresh")) {
+            modifier = Modifier.testTag("home_refresh")) {
             Icon(COUIIcons.Refresh, "刷新首页", tint = COUITheme.colorScheme.labelSecondary)
         }
     }
@@ -262,7 +265,7 @@ internal fun CategoryScreen(state: HongguoUiState, model: HongguoViewModel) {
         topBarBottomContent = {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.weight(1f)) { CatalogSearchEntry("搜索剧名或关键词", "category_search") { model.selectTab(AppTab.SEARCH) } }
+                Box(Modifier.weight(1f)) { CatalogSearchEntry("搜索剧名或关键词", "category_search", PaddingValues(0.dp)) { model.selectTab(AppTab.SEARCH) } }
                 RankEntryButton(model, "category_rank")
             }
         },
@@ -363,17 +366,34 @@ internal fun CategoryScreen(state: HongguoUiState, model: HongguoViewModel) {
     }
 }
 
-/** 搜索胶囊：点开进搜索页（COUI 里这种只打开别处的胶囊不用 TopAppBarSearchBar）。 */
+/**
+ * 搜索胶囊：点开进搜索页（COUI 里这种只打开别处的胶囊不用 TopAppBarSearchBar，
+ * 用 [TopAppBarSearchSlot] + [InputField]）。胶囊本身不接收输入：保持
+ * expanded = false，输入框获得焦点（点按）即视为点开，回调 [onClick] 进搜索页；
+ * query 恒为空，onQueryChange 丢弃一切输入。[insideMargin] 默认与
+ * TopAppBarSearchSlot 自带的 16dp 页边距一致；调用处已经留过页边距时传 0 避免双倍边距。
+ */
 @Composable
-internal fun CatalogSearchEntry(placeholder: String, tag: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(COUITheme.colorScheme.container4)
-        .clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp)
-        .testTag(tag).padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(COUIIcons.Search, null, tint = COUITheme.colorScheme.labelSecondary, modifier = Modifier.size(20.dp))
-        Text(placeholder, color = COUITheme.colorScheme.labelSecondary, style = COUITheme.textStyles.bodyM,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+internal fun CatalogSearchEntry(
+    placeholder: String,
+    tag: String,
+    insideMargin: PaddingValues = PaddingValues(horizontal = 16.dp),
+    onClick: () -> Unit,
+) {
+    TopAppBarSearchSlot(
+        insideMargin = insideMargin,
+        inputField = {
+            InputField(
+                query = "",
+                onQueryChange = {},
+                onSearch = {},
+                expanded = false,
+                onExpandedChange = { expanded -> if (expanded) onClick() },
+                label = placeholder,
+                modifier = Modifier.testTag(tag),
+            )
+        },
+    )
 }
 
 /** 筛选 Chip：COUI Chip 默认色（选中 primary 底 + onPrimary 字，未选中 container8 底）。 */

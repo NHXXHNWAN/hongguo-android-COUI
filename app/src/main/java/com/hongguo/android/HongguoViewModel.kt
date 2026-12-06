@@ -59,10 +59,11 @@ internal enum class EpisodeWatchState {
         this == PLAYING_AGAIN && positionMs >= 0 && (durationMs <= 0 || positionMs < durationMs)
 }
 
-/** SETTINGS (软件设置), ABOUT (关于软件) and settings sub-pages have no bottom bar and return to their origin. */
+/** SETTINGS (软件设置) and settings sub-pages have no bottom bar and return to their origin.
+ * 关于软件 no longer has a tab of its own: it lives inside the 软件更新 page. */
 enum class AppTab {
     HOME, CATEGORY, SEARCH, FAVORITES, MINE, HISTORY, ACCOUNT, SETTINGS, THEME_STYLE,
-    PLAYBACK_SETTINGS, ACCOUNT_SETTINGS, STORAGE_SETTINGS, ABOUT, RANK, PLAY_HISTORY, LOCAL_FAVORITES,
+    PLAYBACK_SETTINGS, ACCOUNT_SETTINGS, STORAGE_SETTINGS, RANK, PLAY_HISTORY, LOCAL_FAVORITES,
 }
 
 data class FeedState(
@@ -260,7 +261,6 @@ class HongguoViewModel(application: Application) : AndroidViewModel(application)
     private var playbackSettingsOrigin = AppTab.SETTINGS
     private var accountSettingsOrigin = AppTab.SETTINGS
     private var storageSettingsOrigin = AppTab.SETTINGS
-    private var aboutOrigin = AppTab.MINE
 
     fun closeSearch() = navigate(searchOrigin, rememberOrigin = false)
     fun closeRank() = navigate(rankOrigin, rememberOrigin = false)
@@ -345,7 +345,6 @@ class HongguoViewModel(application: Application) : AndroidViewModel(application)
     fun closePlaybackSettings() = navigate(playbackSettingsOrigin, rememberOrigin = false)
     fun closeAccountSettings() = navigate(accountSettingsOrigin, rememberOrigin = false)
     fun closeStorageSettings() = navigate(storageSettingsOrigin, rememberOrigin = false)
-    fun closeAbout() = navigate(aboutOrigin, rememberOrigin = false)
     /** TV offers separate device and cloud shelves. */
     fun selectLibrarySource(cloud: Boolean) {
         librarySourceChosen = true
@@ -409,7 +408,6 @@ class HongguoViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         if (rememberOrigin && tab == AppTab.STORAGE_SETTINGS && state.value.tab != AppTab.STORAGE_SETTINGS) storageSettingsOrigin = state.value.tab
-        if (rememberOrigin && tab == AppTab.ABOUT && state.value.tab != AppTab.ABOUT) aboutOrigin = state.value.tab
         if (rememberOrigin && tab in setOf(AppTab.PLAY_HISTORY, AppTab.LOCAL_FAVORITES) && state.value.tab !in setOf(AppTab.PLAY_HISTORY, AppTab.LOCAL_FAVORITES)) myLibraryOrigin = state.value.tab
         if (rememberOrigin && tab in setOf(AppTab.HISTORY, AppTab.FAVORITES) && state.value.tab !in setOf(AppTab.HISTORY, AppTab.FAVORITES, AppTab.ACCOUNT)) libraryOrigin = state.value.tab
         if (state.value.selectedCard != null) backToSearch()

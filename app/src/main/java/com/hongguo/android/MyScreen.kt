@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +34,7 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.CardListGroupScope
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
 import io.github.suqi8.coui.kmp.basic.Surface
@@ -52,8 +51,6 @@ import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.icon.extended.Recent
 import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.icon.extended.Theme
-import io.github.suqi8.coui.kmp.icon.extended.Update
-import io.github.suqi8.coui.kmp.preference.AppInfoPreference
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PagerFooterPreference
 import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
@@ -84,7 +81,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,7 +105,6 @@ import kotlinx.coroutines.launch
 internal fun MyScreen(
     state: HongguoUiState,
     model: HongguoViewModel,
-    updateState: UpdateUiState,
     updateModel: UpdateViewModel,
     onOpenAccountSection: (AccountSection) -> Unit,
     accountName: String? = null,
@@ -118,7 +113,9 @@ internal fun MyScreen(
     accountSignedIn: Boolean = false,
 ) {
     val openSettings = { model.selectTab(AppTab.SETTINGS) }
-    val openAbout = { model.selectTab(AppTab.ABOUT) }
+    // 关于软件 and 软件更新 are one merged page; its single entry in the menu below
+    // is 关于软件, opening that page (the update flow lives on the page itself).
+    val openAbout = { updateModel.showUpdateDialog() }
     val openLocalFavorites = { model.selectTab(AppTab.LOCAL_FAVORITES) }
 
     val navClearance = LocalNavClearance.current
@@ -146,10 +143,8 @@ internal fun MyScreen(
     }
     val menu: @Composable (Modifier) -> Unit = { menuModifier ->
         MyMainMenuCard(
-            updateState = updateState,
             onSettings = openSettings,
             onAbout = openAbout,
-            onQuickUpdate = updateModel::checkForUpdates,
             modifier = menuModifier,
         )
     }
@@ -263,7 +258,7 @@ private fun RefinedAccountCard(
                         val initial = accountName?.trim()?.firstOrNull()?.toString() ?: "果"
                         Text(initial, color = COUITheme.colorScheme.primaryText, style = COUITheme.textStyles.headlineS, fontWeight = FontWeight.Bold)
                     } else {
-                        Icon(AppIcons.Person, null, Modifier.size(24.dp), tint = COUITheme.colorScheme.labelSecondary)
+                        Icon(COUIIcons.Contacts, null, Modifier.size(24.dp), tint = COUITheme.colorScheme.labelSecondary)
                     }
                     AccountAvatarImage(accountAvatar)
                 }
@@ -309,8 +304,9 @@ private fun RefinedAccountCard(
             }
 
             if (signedIn) {
-                // 品牌渐变卡内的分隔线不是设置行分隔线，用 1dp Box 保留原视觉。
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(COUITheme.colorScheme.divider))
+                // 品牌渐变卡内的分隔线不是设置行分隔线，用 COUI 自己的
+                // HorizontalDivider（卡组之外的分隔线正应用它），不手绘 1dp Box。
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 AccountShortcut("我的预约", Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("my_reservations")) {
                     onOpenAccountSection(AccountSection.RESERVATIONS)
                 }
@@ -517,10 +513,8 @@ private fun BentoStatTile(
 
 @Composable
 private fun MyMainMenuCard(
-    updateState: UpdateUiState,
     onSettings: () -> Unit,
     onAbout: () -> Unit,
-    onQuickUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = COUITheme.colorScheme
@@ -535,36 +529,12 @@ private fun MyMainMenuCard(
             )
         }
         item {
-            val badge = updateStatusBadge(updateState)
-            ArrowPreference(
-                title = stringResource(R.string.settings_software_update),
-                modifier = Modifier.testTag("update_check"),
-                startAction = { SettingsGlyph(COUIIcons.Update, colors.primaryText) },
-                endActions = {
-                    if (updateState.checking) {
-                        CircularProgressIndicator(
-                            size = 16.dp,
-                            strokeWidth = 2.dp,
-                            colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = colors.primary),
-                        )
-                    } else if (badge != null) {
-                        Surface(shape = CircleShape, color = colors.containerRed, modifier = Modifier.testTag("my_update_badge")) {
-                            Text(
-                                text = badge,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                color = colors.primaryText,
-                                style = COUITheme.textStyles.bodyXS,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                },
-                onClick = onQuickUpdate,
-            )
-        }
-        item {
+            // The merged page's single entry is 关于软件 (round 5 reversal: round 4
+            // kept the 软件更新 entry and dropped this one). The entry opens the
+            // merged 关于/更新 page — titled 关于软件, with the whole update flow
+            // on it — and the update-available snackbar still deep-links to the
+            // same page. The old 软件更新 row (with its status badge) is gone, so
+            // the page has exactly one door, named after what the page is called.
             SettingsEntry(
                 title = stringResource(R.string.settings_about),
                 icon = COUIIcons.Info,
@@ -575,14 +545,6 @@ private fun MyMainMenuCard(
             )
         }
     }
-}
-
-@Composable
-private fun updateStatusBadge(state: UpdateUiState): String? = when {
-    state.downloading -> state.downloadProgress?.let { "${(it.coerceIn(0f, 1f) * 100).toInt()}%" } ?: stringResource(R.string.settings_update_downloading)
-    state.downloadedFile != null && state.update != null -> stringResource(R.string.settings_update_install_ready)
-    state.update != null -> stringResource(R.string.settings_update_available, state.update.versionName)
-    else -> null
 }
 
 @Composable
@@ -1176,26 +1138,49 @@ private fun CacheItemRow(
     )
 }
 
+/**
+ * The 关于软件 content, hosted at the bottom of the merged 关于软件 page since the
+ * two pages merged: the app identity block and the 开源信息 group, unchanged in
+ * entries and behaviour. The "about_screen" tag moved with the content so
+ * existing tests keep finding it.
+ */
 @Composable
-internal fun AboutSoftwareScreen(onBack: () -> Unit) {
+internal fun AboutSoftwareSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    SettingsPage(
-        title = stringResource(R.string.settings_about),
-        onBack = onBack,
-        tag = "about_screen",
-        topBarStyle = CouiTopBarStyle.Small,
-    ) {
-        AppInfoPreference(
-            appName = stringResource(R.string.settings_about_app_name),
-            appVersion = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-            modifier = Modifier.testTag("about_app_info"),
-            icon = {
-                Box(
-                    modifier = Modifier.fillMaxSize().background(COUITheme.colorScheme.containerRed),
-                    contentAlignment = Alignment.Center,
-                ) { Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.fillMaxSize(0.72f)) }
-            },
-        )
+    val colors = COUITheme.colorScheme
+    val styles = COUITheme.textStyles
+    Column(modifier = modifier.testTag("about_screen")) {
+        // The identity block: app name over version, centered — the ColorOS about
+        // header's arrangement, composed for a section in the middle of a page
+        // rather than the top of a standalone about page. It deliberately does
+        // not use AppInfoPreference: that component's icon-less mode still
+        // reserves the removed icon's 42.dp top margin (its IconTopMargin is
+        // applied to the name when no icon is passed), which is exactly the
+        // orphaned gap this section was left with when the app icon came out in
+        // round 4. The block keeps the component's own text styles and colors
+        // (headlineM name over bodyXS version, labelPrimary / labelSecondary —
+        // AppInfoPreferenceDefaults' palette) with spacing chosen for this
+        // section: 24.dp above the name, 4.dp between name and version, 20.dp
+        // below before the first group, so the block reads as a designed header
+        // in the page's rhythm instead of text floating in the icon's hole.
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 20.dp).testTag("about_app_info"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.settings_about_app_name),
+                style = styles.headlineM,
+                color = colors.labelPrimary,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                style = styles.bodyXS,
+                color = colors.labelSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         SettingsGroup(title = stringResource(R.string.settings_about_open_source)) {
             item {
                 ArrowPreference(

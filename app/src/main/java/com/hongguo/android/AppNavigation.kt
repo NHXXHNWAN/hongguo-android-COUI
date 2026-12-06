@@ -14,6 +14,8 @@ import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
 import io.github.suqi8.coui.kmp.basic.NavigationRail
 import io.github.suqi8.coui.kmp.basic.NavigationRailItem
 import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Contacts
+import io.github.suqi8.coui.kmp.icon.extended.GridView
 import io.github.suqi8.coui.kmp.icon.extended.Home
 import io.github.suqi8.coui.kmp.icon.extended.Playlist
 import java.util.Locale
@@ -24,7 +26,7 @@ internal fun AppNavigation(selected: AppTab, onSelect: (AppTab) -> Unit, modifie
     val focus = LocalFocusManager.current
     val active = when (selected) {
         AppTab.HISTORY -> AppTab.FAVORITES
-        AppTab.ACCOUNT, AppTab.SETTINGS, AppTab.THEME_STYLE, AppTab.PLAYBACK_SETTINGS, AppTab.ACCOUNT_SETTINGS, AppTab.STORAGE_SETTINGS, AppTab.ABOUT, AppTab.PLAY_HISTORY, AppTab.LOCAL_FAVORITES -> AppTab.MINE
+        AppTab.ACCOUNT, AppTab.SETTINGS, AppTab.THEME_STYLE, AppTab.PLAYBACK_SETTINGS, AppTab.ACCOUNT_SETTINGS, AppTab.STORAGE_SETTINGS, AppTab.PLAY_HISTORY, AppTab.LOCAL_FAVORITES -> AppTab.MINE
         else -> selected
     }
     fun select(tab: AppTab) {
@@ -48,9 +50,9 @@ internal fun AppNavigation(selected: AppTab, onSelect: (AppTab) -> Unit, modifie
 
 private val appNavTabs = listOf(
     AppNavTab(AppTab.HOME, "首页", COUIIcons.Home, COUIIcons.Home),
-    AppNavTab(AppTab.CATEGORY, "发现", AppIcons.Explore, AppIcons.ExploreFilled),
+    AppNavTab(AppTab.CATEGORY, "发现", COUIIcons.GridView, COUIIcons.GridView),
     AppNavTab(AppTab.FAVORITES, "片单", COUIIcons.Playlist, COUIIcons.Playlist),
-    AppNavTab(AppTab.MINE, "我的", AppIcons.Person, AppIcons.PersonFilled),
+    AppNavTab(AppTab.MINE, "我的", COUIIcons.Contacts, COUIIcons.Contacts),
 )
 
 /** Wide screens use COUI's side rail with the same destinations as the floating bar. */
@@ -62,7 +64,7 @@ internal fun AppNavigationRail(selected: AppTab, onSelect: (AppTab) -> Unit, sty
     val active = when (selected) {
         AppTab.HISTORY -> AppTab.FAVORITES
         AppTab.ACCOUNT, AppTab.SETTINGS, AppTab.THEME_STYLE, AppTab.PLAYBACK_SETTINGS, AppTab.ACCOUNT_SETTINGS,
-        AppTab.STORAGE_SETTINGS, AppTab.ABOUT, AppTab.PLAY_HISTORY, AppTab.LOCAL_FAVORITES -> AppTab.MINE
+        AppTab.STORAGE_SETTINGS, AppTab.PLAY_HISTORY, AppTab.LOCAL_FAVORITES -> AppTab.MINE
         else -> selected
     }
     NavigationRail(

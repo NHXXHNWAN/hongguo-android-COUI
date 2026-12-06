@@ -2,7 +2,6 @@ package com.hongguo.android
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -54,9 +53,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.hongguo.android.ui.coui.couiVerticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.StarBorder
 import com.hongguo.android.ui.coui.CouiPageScaffold
 import com.hongguo.android.ui.coui.CouiTopBarStyle
 import com.hongguo.android.ui.coui.mergedWith
@@ -86,8 +82,8 @@ import io.github.suqi8.coui.kmp.icon.extended.Close
 import io.github.suqi8.coui.kmp.icon.extended.Favorites
 import io.github.suqi8.coui.kmp.icon.extended.FavoritesFill
 import io.github.suqi8.coui.kmp.icon.extended.GridView
-import io.github.suqi8.coui.kmp.icon.extended.Info
 import io.github.suqi8.coui.kmp.icon.extended.Play
+import io.github.suqi8.coui.kmp.icon.extended.Redo
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.icon.extended.Search
 import io.github.suqi8.coui.kmp.icon.extended.Tune
@@ -270,7 +266,7 @@ private fun ImmersiveFeedPage(card: DramaCard, page: Int, favorite: Boolean, wat
             Row(Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .58f))
                 .border(0.75.dp, Color.White.copy(alpha = .18f), RoundedCornerShape(50))
                 .padding(horizontal = 13.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(AppIcons.FastForward, null, Modifier.size(16.dp), tint = CoralGlow)
+                Icon(COUIIcons.Redo, null, Modifier.size(16.dp), tint = CoralGlow)
                 Text(" 2× 临时加速中", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -484,7 +480,7 @@ private fun FeedPlayButton(card: DramaCard, page: Int, preview: FeedPreviewUi?, 
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    Icon(if (target != null) AppIcons.SkipNext else COUIIcons.Play, null, Modifier.size(18.dp), tint = Color.White)
+                    Icon(if (target != null) COUIIcons.ChevronForward else COUIIcons.Play, null, Modifier.size(18.dp), tint = Color.White)
                     Spacer(Modifier.width(6.dp))
                     Text(if (target != null) "继续播放" else "立即播放", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                     if (target != null) Text(" · 第 ${target.index} 集", fontSize = 13.sp, color = Color.White.copy(alpha = .88f))
@@ -498,12 +494,26 @@ private fun FeedPlayButton(card: DramaCard, page: Int, preview: FeedPreviewUi?, 
 @Composable
 private fun RailAction(icon: ImageVector, label: String, tint: Color = COUITheme.colorScheme.labelOnColor,
                        tag: String, onClick: () -> Unit) {
-    Column(Modifier.widthIn(min = 48.dp).clip(SquircleShape(14.dp)).clickable(role = Role.Button, onClick = onClick)
-        .testTag(tag).padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(30.dp))
-        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            style = TextStyle(shadow = FeedTextShadow))
+    // A rail action is an icon-over-label button: COUI's Button with a transparent
+    // fill (the rail floats over the video), not a clickable Column assembled by
+    // hand. The label keeps its shadow for legibility over the picture. The
+    // Button's press scale stays ON (round 4 disabled it, which erased the felt
+    // difference from the hand-drawn version; the scale is draw-time only and
+    // does not move the rail's layout).
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(color = Color.Transparent, contentColor = tint),
+        cornerRadius = 14.dp,
+        minWidth = 48.dp,
+        minHeight = ButtonDefaults.MinHeightSmall,
+        insideMargin = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+        modifier = Modifier.testTag(tag),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(30.dp))
+            Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                style = TextStyle(shadow = FeedTextShadow))
+        }
     }
 }
 

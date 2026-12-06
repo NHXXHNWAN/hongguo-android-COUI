@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -130,10 +129,12 @@ import io.github.suqi8.coui.kmp.icon.extended.FavoritesFill
 import io.github.suqi8.coui.kmp.icon.extended.Lock
 import io.github.suqi8.coui.kmp.icon.extended.Pause
 import io.github.suqi8.coui.kmp.icon.extended.Play
+import io.github.suqi8.coui.kmp.icon.extended.Redo
+import io.github.suqi8.coui.kmp.icon.extended.Sidebar
 import io.github.suqi8.coui.kmp.icon.extended.Unlock
+import io.github.suqi8.coui.kmp.icon.extended.ZoomOut
 import io.github.suqi8.coui.kmp.theme.LocalContentColor
 import io.github.suqi8.coui.kmp.window.WindowBottomSheet
-import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -679,7 +680,7 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
             enter = fadeIn(tween(180)), exit = fadeOut(tween(180))) {
             Row(Modifier.clip(RoundedCornerShape(50)).background(PlayerPanelColor.copy(alpha = .85f))
                 .padding(horizontal = 13.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(AppIcons.FastForward, null, Modifier.size(16.dp), tint = COUITheme.colorScheme.labelOnColor)
+                Icon(COUIIcons.Redo, null, Modifier.size(16.dp), tint = COUITheme.colorScheme.labelOnColor)
                 Text(" ${playbackSpeedLabel(holdSpeed)} 临时加速中",
                     style = COUITheme.textStyles.bodyXS.copy(fontWeight = FontWeight.Bold),
                     color = COUITheme.colorScheme.labelOnColor
@@ -810,7 +811,7 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
                     }
                     IconButton(onClick = { model.playEpisode(selected + 1) }, enabled = selected + 1 < detail.episodes.size,
                         modifier = Modifier.testTag("player_next").semantics { contentDescription = "下一集" }) {
-                        Icon(AppIcons.SkipNext, null, tint = COUITheme.colorScheme.labelOnColor.copy(alpha = if (selected + 1 < detail.episodes.size) 1f else .35f),
+                        Icon(COUIIcons.ChevronForward, null, tint = COUITheme.colorScheme.labelOnColor.copy(alpha = if (selected + 1 < detail.episodes.size) 1f else .35f),
                             modifier = Modifier.size(22.dp))
                     }
                 } else Text("${playerTime(displayedPosition)} / $durationLabel",
@@ -834,7 +835,7 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
                 }
                 if (landscape) IconButton(onClick = { activity?.requestPlayerFullScreen(false) },
                     modifier = Modifier.testTag("player_exit_full_screen").semantics { contentDescription = "退出全屏" }) {
-                    Icon(AppIcons.FullscreenExit, null, tint = COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(22.dp))
+                    Icon(COUIIcons.ZoomOut, null, tint = COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -1051,6 +1052,10 @@ internal fun PlayerTopBar(
                 tint = COUITheme.colorScheme.labelOnColor,
                 description = if (title != null) "退出全屏" else "返回详情",
                 visible = showBack,
+                // Immersive video chrome, not a top bar: the bare arrow over the
+                // gradient scrim is the documented player divergence — no
+                // material panel, no drag-follow over playing video.
+                material = false,
             )
             Column(Modifier.weight(1f).padding(horizontal = 4.dp).testTag("player_episode_label")) {
                 if (title != null) {
@@ -1075,7 +1080,7 @@ internal fun PlayerTopBar(
             }
             if (onPictureInPicture != null) IconButton(onClick = onPictureInPicture,
                 modifier = Modifier.testTag("player_pip").semantics { contentDescription = "小窗播放" }) {
-                Icon(AppIcons.PictureInPicture, null, tint = COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(22.dp))
+                Icon(COUIIcons.Sidebar, null, tint = COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(22.dp))
             }
             if (onFavorites != null) IconButton(onClick = onFavorites,
                 modifier = Modifier.testTag("player_favorite_options").semantics { contentDescription = if (favorite) "取消收藏" else "收藏" }) {
@@ -1156,18 +1161,29 @@ private fun LockedPlayerOverlay(timeout: Long, onUnlock: () -> Unit) {
 @Composable
 private fun PlayerLockButton(locked: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val label = if (locked) "解锁" else "锁屏"
-    Surface(
+    // The lock toggle is a button, so it is COUI's Button (the library component for
+    // the ColorOS control), not a clickable Surface: same panel fill, 14.dp corners
+    // and 48×54 footprint, with the icon-over-label column as its content — and the
+    // Button's full press treatment (press scale + material layer) left ON. Round 4
+    // passed pressScaleEnabled = false here, which made the swap from the
+    // hand-drawn Surface imperceptible; the scale is a draw-time transform, so the
+    // fixed rail cell's layout is not disturbed by it.
+    Button(
         onClick = onClick,
+        colors = ButtonDefaults.buttonColors(
+            color = PlayerPanelColor.copy(alpha = .86f),
+            contentColor = COUITheme.colorScheme.labelOnColor,
+        ),
+        cornerRadius = 14.dp,
+        minWidth = 48.dp,
+        minHeight = 54.dp,
+        insideMargin = PaddingValues(0.dp),
         modifier = modifier
             .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal))
             .padding(start = 12.dp)
             .testTag(if (locked) "player_touch_unlock" else "player_touch_lock"),
-        color = PlayerPanelColor.copy(alpha = .86f),
-        contentColor = COUITheme.colorScheme.labelOnColor,
-        shape = SquircleShape(14.dp),
     ) {
-        Column(Modifier.size(width = 48.dp, height = 54.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(if (locked) COUIIcons.Lock else COUIIcons.Unlock, null, Modifier.size(21.dp))
             Text(label, style = COUITheme.textStyles.bodyXS)
         }

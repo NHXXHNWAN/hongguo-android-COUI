@@ -259,7 +259,7 @@ private fun ColumnScope.PhoneLoginForm(
             leadingIcon = { Text("+86  ", color = COUITheme.colorScheme.labelSecondary, fontWeight = FontWeight.SemiBold) },
             singleLine = true,
             trailingIcon = if (phone.isEmpty() || state.busy) null else ({
-                IconButton(onClick = { onPhoneChange(TextFieldValue()) }, modifier = Modifier.testTag("account_phone_clear")) {
+                IconButton(onClick = { onPhoneChange(TextFieldValue()) }, modifier = Modifier.testTag("account_phone_clear"), material = false) {
                     Icon(COUIIcons.Close, "清空手机号", Modifier.size(18.dp), tint = COUITheme.colorScheme.labelSecondary)
                 }
             }),

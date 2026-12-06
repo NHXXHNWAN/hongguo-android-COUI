@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">软件设置</string>
-    <string name="settings_software_update">软件更新</string>
-    <string name="settings_update_available">新版 %1$s</string>
-    <string name="settings_update_downloading">下载中</string>
-    <string name="settings_update_install_ready">待安装</string>
     <string name="settings_preferences">应用偏好</string>
     <string name="settings_management">账号与存储</string>
     <string name="settings_appearance">外观设置</string>

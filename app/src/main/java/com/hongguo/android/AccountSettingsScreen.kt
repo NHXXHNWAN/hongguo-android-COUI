@@ -8,13 +8,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,9 +41,11 @@ import com.hongguo.account.AccountState
 import com.hongguo.account.AccountViewModel
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
+import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
 import io.github.suqi8.coui.kmp.basic.Surface
@@ -51,6 +54,7 @@ import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Contacts
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.icon.extended.RemoveContact
 import io.github.suqi8.coui.kmp.icon.extended.UploadCloud
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
@@ -228,22 +232,22 @@ internal fun AccountSettingsScreen(
                     },
                     endActions = {
                         if (canFlush) {
-                            Surface(
-                                shape = CircleShape,
-                                color = COUITheme.colorScheme.containerRed,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .testTag("account_settings_flush")
-                                    .clickable { accountModel.flushProgress(ownerKey) },
-                            ) {
-                                Text(
-                                    text = "立即上报",
-                                    color = COUITheme.colorScheme.primaryText,
-                                    style = COUITheme.textStyles.bodyXS,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                )
-                            }
+                            // A small filled action pill: COUI's TextButton in the
+                            // small tier with the primary color factory, not a
+                            // clickable Surface assembled by hand.
+                            TextButton(
+                                text = "立即上报",
+                                onClick = { accountModel.flushProgress(ownerKey) },
+                                colors = ButtonDefaults.textButtonColorsPrimary(
+                                    color = COUITheme.colorScheme.containerRed,
+                                    textColor = COUITheme.colorScheme.primaryText,
+                                ),
+                                minWidth = ButtonDefaults.MinWidthSmall,
+                                minHeight = ButtonDefaults.MinHeightSmall,
+                                insideMargin = ButtonDefaults.InsideMarginSmall,
+                                textStyle = COUITheme.textStyles.bodyXS.copy(fontWeight = FontWeight.SemiBold),
+                                modifier = Modifier.testTag("account_settings_flush"),
+                            )
                         } else {
                             Surface(
                                 shape = CircleShape,
@@ -372,7 +376,7 @@ internal fun AccountSettingsScreen(
                         summary = "停止同步，保留未登录记录",
                         titleColor = BasicComponentDefaults.titleColor(color = COUITheme.colorScheme.primaryText),
                         startAction = {
-                            Icon(AppIcons.Logout, null, Modifier.size(24.dp), tint = COUITheme.colorScheme.primaryText)
+                            Icon(COUIIcons.RemoveContact, null, Modifier.size(24.dp), tint = COUITheme.colorScheme.primaryText)
                         },
                         onClick = { logoutRequested = true },
                         enabled = !state.busy,
@@ -515,9 +519,9 @@ private fun AccountSettingsIdentityCard(
 
             if (signedIn) {
                 // 身份英雄卡不是设置列表行：分隔线不是 CardListGroup 的
-                // 行间分隔线，这里保留一条 1dp 细线（foundation Box，非
-                // HorizontalDivider）。
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(COUITheme.colorScheme.divider))
+                // 行间分隔线，用 COUI 自己的 HorizontalDivider（其 KDoc 即
+                // 为卡组之外的分隔线准备），不再手绘 1dp Box。
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 AccountStatGrid(
                     count = 4,
                     minCellWidth = 70.dp,
@@ -533,7 +537,8 @@ private fun AccountSettingsIdentityCard(
                     }
                 }
             } else if (status == AccountSessionStatus.WEBSITE_ONLY || status == AccountSessionStatus.NEEDS_VERIFICATION) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(COUITheme.colorScheme.divider))
+                // 同上：英雄卡内分隔用 COUI HorizontalDivider，不手绘。
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 val isWebsiteOnly = status == AccountSessionStatus.WEBSITE_ONLY
                 Row(
                     modifier = Modifier
@@ -542,42 +547,41 @@ private fun AccountSettingsIdentityCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
+                    // The retry / verify action is a primary button: COUI's Button
+                    // with the primary color factory (its disabled colors carry the
+                    // busy look), not a clickable Surface assembled by hand.
+                    Button(
                         onClick = { if (isWebsiteOnly) onRetryWebsite() else onVerifySaved() },
                         enabled = !state.busy,
-                        shape = CircleShape,
-                        color = if (!state.busy) COUITheme.colorScheme.primary else COUITheme.colorScheme.container4,
+                        colors = ButtonDefaults.buttonColorsPrimary(
+                            disabledColor = COUITheme.colorScheme.container4,
+                            disabledContentColor = COUITheme.colorScheme.labelSecondary,
+                        ),
+                        minHeight = 40.dp,
+                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 40.dp)
                             .testTag(if (isWebsiteOnly) "account_settings_retry_website" else "account_settings_verify"),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                        ) {
-                            if (state.busy) {
-                                CircularProgressIndicator(
-                                    size = 15.dp,
-                                    strokeWidth = 2.dp,
-                                    colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = COUITheme.colorScheme.labelSecondary),
-                                )
-                            }
-                            Text(
-                                text = when {
-                                    state.busy && isWebsiteOnly -> "正在连接云账号…"
-                                    state.busy -> "正在验证账号…"
-                                    isWebsiteOnly -> "重试连接云账号"
-                                    else -> "重新验证已保存账号"
-                                },
-                                color = if (!state.busy) COUITheme.colorScheme.onPrimary else COUITheme.colorScheme.labelSecondary,
-                                style = COUITheme.textStyles.bodyS,
-                                fontWeight = FontWeight.SemiBold,
+                        if (state.busy) {
+                            CircularProgressIndicator(
+                                size = 15.dp,
+                                strokeWidth = 2.dp,
+                                colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = COUITheme.colorScheme.labelSecondary),
                             )
+                            Spacer(Modifier.width(6.dp))
                         }
+                        Text(
+                            text = when {
+                                state.busy && isWebsiteOnly -> "正在连接云账号…"
+                                state.busy -> "正在验证账号…"
+                                isWebsiteOnly -> "重试连接云账号"
+                                else -> "重新验证已保存账号"
+                            },
+                            color = if (!state.busy) COUITheme.colorScheme.onPrimary else COUITheme.colorScheme.labelSecondary,
+                            style = COUITheme.textStyles.bodyS,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
             }

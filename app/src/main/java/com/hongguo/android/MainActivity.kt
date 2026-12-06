@@ -93,6 +93,12 @@ class MainActivity : ComponentActivity() {
             val showUpdate = showMain && !state.playerOpen && updateState.visible
             val updateTransition = updateTransition(showUpdate, label = "software_update")
             val updateCoversPage = showUpdate || updateTransition.currentState || updateTransition.isRunning
+            // The merged update page paints the window dark only while it presents a release
+            // (State 2's full-bleed aurora, a running download, or a downloaded package). Its
+            // plain State 1 — and the 关于软件 content merged into it — keeps the app's window theme.
+            val updateDarkWindow = updateCoversPage && (updateState.update != null || updateState.downloading ||
+                updateState.downloadedFile != null ||
+                updateState.publishedRelease?.isNewerThan(BuildConfig.VERSION_CODE.toLong()) == true)
             val snackbar = remember { SnackbarHostState() }
             // The style picks each page's layout; the mode picks light or dark colors for it.
             val layout = state.themeStyle
@@ -102,14 +108,14 @@ class MainActivity : ComponentActivity() {
             // A detail page's blurred header and the account page's cinema hero run behind the transparent status bar.
             var detailPictureUnderBar by remember(state.selectedCard?.id) { mutableStateOf(true) }
             var accountHeroUnderBar by remember(startupRoute, state.tab, state.accountPageVisit) { mutableStateOf(true) }
-            val statusBarOverPicture = updateCoversPage || (!isWideLayout() && when (startupRoute) {
+            val statusBarOverPicture = updateDarkWindow || (!isWideLayout() && when (startupRoute) {
                 StartupLoginRoute.LOADING -> false
                 StartupLoginRoute.LOGIN -> accountHeroUnderBar
                 StartupLoginRoute.HOME -> if (state.selectedCard != null) detailPictureUnderBar
                     else state.tab == AppTab.ACCOUNT && accountHeroUnderBar
             })
             // The player owns the system bars while open; the theme re-applies them when it closes.
-            HongguoTheme(layout, dark = dark, windowDark = dark || feedDark || updateCoversPage, statusBarOverPicture = statusBarOverPicture, applyToWindow = !state.playerOpen) {
+            HongguoTheme(layout, dark = dark, windowDark = dark || feedDark || updateDarkWindow, statusBarOverPicture = statusBarOverPicture, applyToWindow = !state.playerOpen) {
                 CompositionLocalProvider(
                     LocalDetailPictureUnderBar provides { detailPictureUnderBar = it },
                     LocalAccountHeroUnderBar provides { accountHeroUnderBar = it },
@@ -129,7 +135,6 @@ class MainActivity : ComponentActivity() {
                         state.tab == AppTab.PLAYBACK_SETTINGS -> model.closePlaybackSettings()
                         state.tab == AppTab.ACCOUNT_SETTINGS -> model.closeAccountSettings()
                         state.tab == AppTab.STORAGE_SETTINGS -> model.closeStorageSettings()
-                        state.tab == AppTab.ABOUT -> model.closeAbout()
                         state.tab in setOf(AppTab.HISTORY, AppTab.FAVORITES) -> model.closeLibrary()
                         state.tab in setOf(AppTab.PLAY_HISTORY, AppTab.LOCAL_FAVORITES) -> model.closeMyLibrary()
                         else -> model.selectTab(AppTab.HOME)
@@ -264,7 +269,7 @@ class MainActivity : ComponentActivity() {
                                     AppThemeStyle.CARDS -> CardsLibrary(tabState, model, accountModel)
                                     AppThemeStyle.WARM -> LibraryScreen(tabState, model, accountModel)
                                 }
-                                AppTab.MINE -> MyScreen(state, model, updateState, updateModel,
+                                AppTab.MINE -> MyScreen(state, model, updateModel,
                                     accountName = if (accountState.sessionStatus == AccountSessionStatus.WEBSITE_ONLY)
                                         accountState.websiteProfile?.nickname ?: "官网登录已保存" else accountState.profile?.nickname,
                                     accountAvatar = if (accountState.sessionStatus == AccountSessionStatus.WEBSITE_ONLY)
@@ -300,7 +305,6 @@ class MainActivity : ComponentActivity() {
                                     onOpenAccount = { model.selectTab(AppTab.ACCOUNT) },
                                     onBack = model::closeAccountSettings)
                                 AppTab.STORAGE_SETTINGS -> StorageSettingsScreen(updateState, updateModel, model::closeStorageSettings)
-                                AppTab.ABOUT -> AboutSoftwareScreen(model::closeAbout)
                                 AppTab.PLAY_HISTORY -> PlayHistoryScreen(tabState, model)
                                 AppTab.LOCAL_FAVORITES -> LocalFavoritesScreen(tabState, model)
                             }
@@ -406,7 +410,7 @@ private fun pageTransition(from: String, to: String, direction: LayoutDirection)
             key == "tab_${AppTab.ACCOUNT_SETTINGS.name}" || key == "tab_${AppTab.STORAGE_SETTINGS.name}" ||
             key == "tab_${AppTab.ACCOUNT.name}" -> 2
         key == "tab_${AppTab.SEARCH.name}" || key == "tab_${AppTab.RANK.name}" ||
-            key == "tab_${AppTab.SETTINGS.name}" || key == "tab_${AppTab.ABOUT.name}" ||
+            key == "tab_${AppTab.SETTINGS.name}" ||
             key == "tab_${AppTab.PLAY_HISTORY.name}" || key == "tab_${AppTab.LOCAL_FAVORITES.name}" -> 1
         else -> 0
     }

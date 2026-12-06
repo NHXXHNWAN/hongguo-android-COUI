@@ -30,6 +30,7 @@ import com.hongguo.android.comments.SeriesReviewPage
 import com.hongguo.android.danmaku.DanmakuEmoji
 import com.hongguo.android.ui.coui.panelBlur
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
@@ -40,6 +41,8 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
 import io.github.suqi8.coui.kmp.icon.extended.Close
 import io.github.suqi8.coui.kmp.icon.extended.Favorites
+import io.github.suqi8.coui.kmp.icon.extended.Messages
+import io.github.suqi8.coui.kmp.icon.extended.Promotions
 import io.github.suqi8.coui.kmp.overlay.OverlayBottomSheet
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import androidx.compose.runtime.Composable
@@ -101,7 +104,7 @@ internal fun SeriesReviewStats(
             ) {
                 if (heatValue.isNotBlank()) {
                     DetailMetricCard(
-                        icon = AppIcons.Fire,
+                        icon = COUIIcons.Promotions,
                         iconTint = colors.primaryText,
                         label = "热度",
                         value = heatValue,
@@ -145,7 +148,7 @@ internal fun SeriesReviewStats(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(AppIcons.Comment, contentDescription = null, tint = colors.primaryText, modifier = Modifier.size(14.dp))
+                    Icon(COUIIcons.Messages, contentDescription = null, tint = colors.primaryText, modifier = Modifier.size(14.dp))
                     Text(
                         text = reviewLabel,
                         color = colors.primaryText,
@@ -475,6 +478,8 @@ private fun SeriesReviewRow(review: SeriesReview) {
                 )
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(COUITheme.colorScheme.divider.copy(alpha = .6f)))
+        // 剧评列表不是卡组行，分隔用 COUI 自己的 HorizontalDivider，不手绘 1dp Box；
+        // 保留原来的 0.6 透明度。
+        HorizontalDivider(color = COUITheme.colorScheme.divider.copy(alpha = .6f))
     }
 }

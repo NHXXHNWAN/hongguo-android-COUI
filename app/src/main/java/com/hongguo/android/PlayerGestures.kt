@@ -24,6 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.icon.extended.Tune
+import io.github.suqi8.coui.kmp.icon.extended.VolumeOff
+import io.github.suqi8.coui.kmp.icon.extended.VolumeUp
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -301,11 +306,11 @@ internal fun PlayerGestureHud(
     val clamped = level.coerceIn(0f, 1f)
     val percent = (clamped * 100f).roundToInt()
     val icon = when (kind) {
-        LandscapeGestureKind.BRIGHTNESS -> AppIcons.Brightness
+        LandscapeGestureKind.BRIGHTNESS -> COUIIcons.Tune
         LandscapeGestureKind.VOLUME -> when {
-            percent == 0 -> AppIcons.VolumeOff
-            percent < 50 -> AppIcons.VolumeDown
-            else -> AppIcons.VolumeUp
+            percent == 0 -> COUIIcons.VolumeOff
+            // COUI 2.1.0 ships no mid-level volume glyph, so every audible level uses VolumeUp.
+            else -> COUIIcons.VolumeUp
         }
         LandscapeGestureKind.HORIZONTAL_SEEK -> return
     }
@@ -495,7 +500,7 @@ private fun PlayerBatteryGlyph(percent: Int, charging: Boolean) {
         }
         if (charging) {
             Icon(
-                imageVector = AppIcons.Bolt,
+                imageVector = COUIIcons.Add,
                 contentDescription = null,
                 tint = Color.Black.copy(alpha = 0.85f),
                 modifier = Modifier.padding(end = 2.dp).size(9.dp),

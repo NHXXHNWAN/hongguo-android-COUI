@@ -67,9 +67,13 @@ class UpdateSourceUiTest {
         compose.runOnIdle { model = ViewModelProvider(compose.activity)[UpdateViewModel::class.java] }
         try {
             compose.onNodeWithTag("nav_mine").performClick()
-            compose.onNodeWithTag("update_check").performScrollTo().performClick()
+            // The merged page's single entry is 关于软件 (round 5); it opens the
+            // same merged page the old update_check entry opened.
+            compose.onNodeWithTag("my_about").performScrollTo().performClick()
             compose.onNodeWithTag("update_page").assertExists()
-            compose.onNodeWithTag("about_screen").assertDoesNotExist()
+            // 关于软件 is merged into this page now, so its about_screen section is part
+            // of the update page by design; the old "about page is not showing" check is
+            // gone with the standalone page.
 
             selectAndVerify(model, UpdateSource.PROXY_PRIMARY, checkLiveManifest = true)
             selectAndVerify(model, UpdateSource.PROXY_BACKUP, checkLiveManifest = true)

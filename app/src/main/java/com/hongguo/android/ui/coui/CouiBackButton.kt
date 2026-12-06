@@ -26,17 +26,32 @@ internal fun CouiBackButton(
     description: String = "返回",
     iconBackground: Color = Color.Transparent,
     visible: Boolean = LocalPageActive.current,
+    // The COUI 17 top-bar button material, on by default — the construction the
+    // COUI example app's BackNavigationIcon runs: the IconButton's two filter
+    // layers (light: #66333333 COLOR_DODGE + #99F5F5F5 LUMINOSITY) blend with
+    // the canvas beneath the button, so content scrolling under a transparent
+    // bar moves inside the glass, and the edge light, touch spotlight and
+    // drag-follow touch motion answer the finger. Neither the button nor the
+    // icon carries an explicit size: both run the library defaults
+    // (IconButtonDefaults 40dp min size with its 20dp corner radius — exactly
+    // half, so the panel is a true circle — and the 24dp default icon), the
+    // same bare construction the example app uses, so this button matches
+    // every other top-bar IconButton in the app. Callers whose arrow sits on
+    // their own deliberate scrim disc over artwork (iconBackground) or on
+    // non-bar chrome pass material = false: the panel's filters would draw
+    // under that disc and leave a bright halo ring around it.
+    material: Boolean = true,
 ) {
     if (!visible) {
-        Spacer(Modifier.size(48.dp))
+        Spacer(Modifier.size(40.dp))
         return
     }
-    IconButton(onClick = onClick, modifier = modifier.size(48.dp), material = false) {
+    IconButton(onClick = onClick, modifier = modifier, material = material) {
         Box(
             modifier = Modifier.size(36.dp).background(iconBackground, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(COUIIcons.Back, description, modifier = Modifier.size(20.dp), tint = tint)
+            Icon(COUIIcons.Back, description, tint = tint)
         }
     }
 }

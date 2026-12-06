@@ -66,12 +66,15 @@ class MyPageFlowTest {
             compose.onNodeWithTag("settings_preload").performScrollTo().performClick()
             compose.onNodeWithTag("playback_back").performScrollTo().performClick()
             compose.onNodeWithTag("settings_back").performScrollTo().performClick()
+            // Round 5 reversal: the merged page's single entry is 关于软件
+            // (my_about) — round 4 kept 软件更新 (update_check) instead, and the
+            // user reversed that choice. The 软件更新 entry must not exist; the
+            // merged page (update UI + about content) opens from 关于软件.
+            compose.onNodeWithTag("update_check").assertDoesNotExist()
             compose.onNodeWithTag("my_about").performScrollTo().performClick()
             compose.onNodeWithTag("about_screen").assertExists()
-            compose.onNodeWithTag("update_check").assertDoesNotExist()
+            compose.onNodeWithTag("update_page").assertExists()
             compose.onNodeWithTag("settings_auto_update").assertDoesNotExist()
-            pressBack()
-            compose.onNodeWithTag("update_check").performScrollTo().performClick()
             compose.onNodeWithTag("update_more").performClick()
             compose.onNodeWithTag("settings_auto_update").performClick()
             assertEquals(!originalAutoplay, model.state.value.autoPlayNext)
@@ -142,7 +145,7 @@ class MyPageShortcutsTest {
         }
         compose.setContent {
             HongguoTheme(applyToWindow = false) {
-                MyScreen(HongguoUiState(tab = AppTab.MINE), model, UpdateUiState(), updater,
+                MyScreen(HongguoUiState(tab = AppTab.MINE), model, updater,
                     accountSignedIn = signedIn.value, onOpenAccountSection = { opened.add(it) })
             }
         }

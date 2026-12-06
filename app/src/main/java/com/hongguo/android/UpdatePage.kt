@@ -2,25 +2,43 @@ package com.hongguo.android
 
 import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,37 +46,45 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.hongguo.android.ui.coui.CouiBackButton
 import com.hongguo.android.ui.coui.couiVerticalScroll
+import com.hongguo.android.ui.coui.topBarGlow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -69,43 +95,57 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.hongguo.android.ui.coui.rememberMaterialBackdropProvider
 import com.hongguo.android.ui.coui.rememberPageBackdrop
 import com.hongguo.android.ui.coui.rememberPopupMaterialBlur
 import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
-import io.github.suqi8.coui.kmp.basic.ButtonMaterial
+import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.DropdownImpl
+import io.github.suqi8.coui.kmp.basic.DropdownItem
+import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
 import io.github.suqi8.coui.kmp.basic.ListPopupColumn
 import io.github.suqi8.coui.kmp.basic.PopupPositionProvider
+import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
 import io.github.suqi8.coui.kmp.basic.Scaffold
+import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
 import io.github.suqi8.coui.kmp.basic.SnackbarHost
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
-import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Switch
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.ViewBlurStyle
 import io.github.suqi8.coui.kmp.blur.couiViewBlur
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
+import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
+import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
 import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Back
-import io.github.suqi8.coui.kmp.icon.extended.Ok
+import io.github.suqi8.coui.kmp.icon.extended.ExpandLess
+import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.overlay.OverlayListPopup
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.theme.ColorSchemeMode
-import io.github.suqi8.coui.kmp.theme.ThemeController
+import io.github.suqi8.coui.kmp.utils.CouiHapticEffect
+import io.github.suqi8.coui.kmp.utils.rememberCouiHaptic
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 internal data class ReleaseNoteSection(
     val title: String?,
@@ -165,17 +205,18 @@ internal fun UpdateInstallLifecycle(state: UpdateUiState, model: UpdateViewModel
 }
 
 // The updater artwork is deliberately dark in both themes. These colors belong to that artwork,
-// its glass tint and its blue download capsule; the rest of the app keeps its usual COUI palette.
+// its glass tint, its treatments and its blue download capsule; the rest of the page — including
+// the 关于软件 content merged into it — keeps the app's usual COUI palette.
 private val UpdateNight = Color(0xFF101023)
 private val UpdatePanelTint = Color(0xFF161523)
 private val UpdateButtonBlue = Color(0xFF0B77DF)
+private val UpdateDigitWarm = Color(0xFFFFEFC9)
 private val UpdatePanelShape = RoundedCornerShape(28.dp)
 private val UpdatePanelBlur = ViewBlurStyle(
     blurRadiusPx = 30f,
     layer1 = UpdatePanelTint.copy(alpha = .53f), mode1 = BlendMode.SrcOver,
     layer2 = Color.Transparent, mode2 = BlendMode.SrcOver,
 )
-private val UpdateHeaderBlur = UpdatePanelBlur.copy(blurRadiusPx = 26f, layer1 = UpdateNight.copy(alpha = .82f))
 private val UpdateWidth = 540.dp
 
 @Composable
@@ -186,10 +227,7 @@ internal fun UpdatePage(
     snackbarHostState: SnackbarHostState? = null,
     active: Boolean = true,
 ) {
-    val theme = remember { ThemeController(colorSchemeMode = ColorSchemeMode.Dark) }
-    COUITheme(theme) {
-        UpdatePageContent(state, model, activity, snackbarHostState, active, model::dismiss)
-    }
+    UpdatePageContent(state, model, activity, snackbarHostState, active, model::dismiss)
 }
 
 @Composable
@@ -201,20 +239,59 @@ private fun UpdatePageContent(
     active: Boolean,
     onDismiss: () -> Unit,
 ) {
+    val colors = COUITheme.colorScheme
     val readOnlyRelease = state.publishedRelease?.takeUnless { state.canInstallOfficialUpdates }
     val displayedRelease = state.update ?: readOnlyRelease
     val sections = remember(displayedRelease?.notes) { parseUpdateNotes(displayedRelease?.notes.orEmpty()) }
-    val showPanel = displayedRelease != null || state.error != null
+    // The release State 2 presents: an installable update, or — for preview builds that
+    // cannot install — a newer published release shown read-only. Every value the morph
+    // animates between comes from this state or from BuildConfig, never from a constant.
+    val target = state.update ?: readOnlyRelease?.takeIf { it.isNewerThan(BuildConfig.VERSION_CODE.toLong()) }
     val scroll = rememberScrollState()
-    val scrolled by remember(scroll) { derivedStateOf { scroll.value > 0 } }
-    var headerHeight by remember { mutableStateOf(0) }
+    // One COUIScrollBehavior, created the way the COUI example app creates it
+    // (example/shared/src/commonMain/kotlin/ui/AppPage.kt: AppPageScaffold makes a
+    // plain COUIScrollBehavior(), hands it to the bar and connects the scrolling
+    // content to it). SmallTopAppBar clamps the behavior's heightOffsetLimit to 0
+    // itself, so the pinned bar never collapses; the behavior only reports the
+    // distance scrolled beneath the bar, which is what the bar's glow reads.
+    val scrollBehavior = COUIScrollBehavior()
     var footerHeight by remember { mutableStateOf(0) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showRoutes by rememberSaveable { mutableStateOf(false) }
     val artwork = rememberPageBackdrop()
     val page = rememberPageBackdrop()
     val popupMaterial = rememberPopupMaterialBlur(page)
-    val showFooter = !state.checking && (state.error != null || state.update != null || state.downloading)
+    // The aurora artwork's Ken Burns drift, shared by the inset card's picture and
+    // the full-bleed layer it hands over to, so the two crops move as one.
+    val artworkDrift = rememberAuroraDriftModifier()
+
+    // Presentation phases, sequenced the way the ColorOS page presents a found update:
+    // 0 = State 1 (inset aurora card, checking / up-to-date), 1 = the morph inside the
+    // still-inset card (digits flip, artwork treatment shifts, the version string turns),
+    // 2 = the card expands to full-bleed and the bar turns white, 3 = the frosted
+    // changelog card and the bottom action have risen in. A page reopened with a download
+    // already running or finished skips straight to the settled presentation.
+    var phase by remember { mutableIntStateOf(0) }
+    LaunchedEffect(target?.versionCode, state.downloading, state.downloadedFile != null) {
+        when {
+            target == null -> phase = 0
+            state.downloading || state.downloadedFile != null -> phase = 3
+            phase == 0 -> {
+                phase = 1
+                delay(720)
+                phase = 2
+                delay(560)
+                phase = 3
+            }
+        }
+    }
+    val expanded = phase >= 2
+    val expansion by animateFloatAsState(
+        if (expanded) 1f else 0f,
+        tween(560, easing = FastOutSlowInEasing), label = "update expansion",
+    )
+    val showFooter = !state.checking && (state.error != null || state.downloading || state.downloadedFile != null ||
+        state.installPermissionRequired || (phase >= 3 && state.update != null))
     val topInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
     val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
     val horizontalInsets = topInsets.union(bottomInsets).only(WindowInsetsSides.Horizontal)
@@ -225,87 +302,164 @@ private fun UpdatePageContent(
         showRoutes = false
     }
     BackHandler(enabled = active) { if (showMenu) closeMenu() else onDismiss() }
+    val barTint by animateColorAsState(
+        if (expanded) Color.White else colors.labelPrimary,
+        tween(420), label = "update bar tint",
+    )
+    // The chrome is the COUI example app's architecture, not a hand-rolled toolbar:
+    // a real SmallTopAppBar in the Scaffold's topBar slot (the variant AppPageTopBar
+    // uses for pinned pages), hosting TopAppBarGlow in its glow slot through the
+    // shared topBarGlow wiring. The Scaffold keeps its default containerColor
+    // (backgroundWithCard — the color the backdrop is cleared with and the glow's
+    // base), so the bar band and the page are one color in both themes; the earlier
+    // hand-rolled bar sat over a Scaffold painted `background` (pure white in the
+    // light scheme) while its glow painted backgroundWithCard (0xFFF0F1F2), which
+    // is the gray band the page showed at the top. State 2's bar floats over the
+    // night artwork, so its glow base and no-backdrop fallback are UpdateNight.
     Scaffold(
         modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("update_page"),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = UpdateNight,
-        snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val headerSpace = with(density) { headerHeight.toDp() }.takeIf { it > 0.dp }
-                ?: (topInsets.asPaddingValues().calculateTopPadding() + 54.dp)
-            val heroHeight = (maxHeight * .429f - headerSpace - 8.dp).coerceIn(142.dp, 340.dp)
-            val blurHeightLimit = with(density) { maxHeight.roundToPx() }
-            val heroCenterShift = (heroHeight * .09f).coerceAtMost(26.dp)
-            val bottomSpace = if (showFooter) with(density) { footerHeight.toDp() }.coerceAtLeast(84.dp)
-                else bottomInsets.asPaddingValues().calculateBottomPadding()
-
-            Box(Modifier.fillMaxSize().then(if (page != null && (scrolled || showMenu)) Modifier.layerBackdrop(page) else Modifier)) {
-                Image(
-                    painterResource(R.drawable.update_aurora), contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.fillMaxSize().then(if (artwork != null && showPanel) Modifier.layerBackdrop(artwork) else Modifier),
-                )
-                Column(
-                    modifier = Modifier.align(Alignment.TopCenter).fillMaxSize().windowInsetsPadding(horizontalInsets)
-                        // The nested-scroll variant also receives drags when the page fits entirely.
-                        .couiVerticalScroll(scroll)
-                        .padding(top = headerSpace, bottom = bottomSpace + 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier.widthIn(max = UpdateWidth).fillMaxWidth().height(heroHeight)
-                            .padding(bottom = heroCenterShift * 2),
-                        contentAlignment = Alignment.Center,
-                    ) { UpdateHero() }
-                    if (!showPanel) UpdateCurrentVersion(state)
-                    AnimatedVisibility(
-                        visible = showPanel,
-                        enter = fadeIn(tween(200)) + expandVertically(tween(260)),
-                        exit = fadeOut(tween(100)),
-                    ) {
-                        UpdateInfoPanel(state, displayedRelease, sections, model, artwork, blurHeightLimit)
-                    }
-                }
-            }
-
-            val shade by animateFloatAsState(if (scrolled) 1f else 0f, label = "update toolbar")
-            val toolbarBackdrop = if (scrolled) page else null
-            val toolbarMaterial = if (toolbarBackdrop != null) {
-                Modifier.couiViewBlur(toolbarBackdrop, UpdateHeaderBlur, RoundedCornerShape(0.dp))
-            } else Modifier.background(UpdateNight.copy(alpha = .94f * shade))
-            Box(Modifier.fillMaxWidth().then(toolbarMaterial).onSizeChanged { headerHeight = it.height }
-                .windowInsetsPadding(topInsets.only(WindowInsetsSides.Top)).windowInsetsPadding(horizontalInsets)) {
-                Row(
-                    modifier = Modifier.align(Alignment.Center).widthIn(max = UpdateWidth).fillMaxWidth()
-                        .heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    UpdateToolbarButton(
-                        modifier = Modifier.testTag("coui_back"), onClick = onDismiss,
-                        description = stringResource(R.string.update_back), isBack = true,
+        topBar = {
+            // No LocalMaterialBackdrop around the bar: the COUI example app
+            // (AppPageScaffold) provides that only to its bottom chrome, never to
+            // the top bar, and the IconButton material panel never reads it (it
+            // blends its two filter layers with the canvas beneath the button).
+            // The bar's buttons run the panel like the example's
+            // BackNavigationIcon — on by default, at the library-default
+            // 40dp size whose 20dp radius makes the panel a true circle — so
+            // the artwork scrolling beneath the transparent bar shows through
+            // the glass and the touch spotlight answers the finger.
+            SmallTopAppBar(
+                title = stringResource(R.string.update_title),
+                color = if (page != null) Color.Transparent
+                    else if (expanded) UpdateNight else colors.backgroundWithCard,
+                titleColor = barTint,
+                glow = topBarGlow(
+                    scrollBehavior, page,
+                    baseColor = if (expanded) UpdateNight else colors.backgroundWithCard,
+                    dark = expanded || colors.isDark,
+                ),
+                scrollBehavior = scrollBehavior,
+                navigationIcon = {
+                    CouiBackButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("coui_back"),
+                        tint = barTint,
+                        description = stringResource(R.string.update_back),
                     )
-                    Text(
-                        stringResource(R.string.update_title), modifier = Modifier.weight(1f)
-                            .padding(horizontal = 7.dp).semantics { heading() },
-                        style = COUITheme.textStyles.bodyL.copy(fontSize = 20.sp),
-                        fontWeight = FontWeight.SemiBold, color = Color.White,
-                    )
+                },
+                actions = {
                     Box {
-                        UpdateToolbarButton(
-                            Modifier.testTag("update_more"), { if (showMenu) closeMenu() else showMenu = true },
-                            stringResource(R.string.update_more), isBack = false,
-                        )
+                        // Open-only, like the COUI demo's popup anchors and this
+                        // app's account menu: closing is the popup's own job (its
+                        // full-screen outside-tap catcher, item selection, back).
+                        // A toggle here races the popup's dismiss on the same tap
+                        // and reopens the menu the tap was meant to close.
+                        IconButton(
+                            onClick = { showMenu = true },
+                            modifier = Modifier.testTag("update_more"),
+                        ) {
+                            Icon(COUIIcons.More, stringResource(R.string.update_more), Modifier.size(24.dp), tint = barTint)
+                        }
                         CompositionLocalProvider(LocalPopupMaterialBlur provides popupMaterial) {
                             UpdateMenu(state, model, showMenu, showRoutes, { showRoutes = true }, ::closeMenu)
                         }
                     }
+                },
+            )
+        },
+        snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
+    ) { innerPadding ->
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // The Scaffold's own measure of the bar band (status inset + bar height):
+            // the scrolling column starts below it, while the recorded backdrop and
+            // the full-bleed aurora still extend underneath the transparent bar.
+            val headerSpace = innerPadding.calculateTopPadding()
+            val heroExpandedHeight = (maxHeight * .44f).coerceIn(250.dp, 430.dp)
+            val heroHeight by animateDpAsState(
+                if (expanded) heroExpandedHeight else 300.dp,
+                tween(560, easing = FastOutSlowInEasing), label = "update hero height",
+            )
+            val heroInset by animateDpAsState(
+                if (expanded) 0.dp else 16.dp,
+                tween(560, easing = FastOutSlowInEasing), label = "update hero inset",
+            )
+            val heroRadius by animateDpAsState(
+                if (expanded) 0.dp else 28.dp,
+                tween(560, easing = FastOutSlowInEasing), label = "update hero radius",
+            )
+            val heroShift by animateDpAsState(
+                if (phase >= 3) (-16).dp else 0.dp,
+                tween(430, easing = FastOutSlowInEasing), label = "update hero shift",
+            )
+            val blurHeightLimit = with(density) { maxHeight.roundToPx() }
+            val bottomSpace = if (showFooter) with(density) { footerHeight.toDp() }.coerceAtLeast(84.dp)
+                else bottomInsets.asPaddingValues().calculateBottomPadding()
+
+            // The page backdrop records from the first frame, not only once the page is
+            // scrolled or the menu opens: the toolbar glow and the menu's popup blur both
+            // sample it, and a layer that starts recording late shows an empty first frame.
+            Box(Modifier.fillMaxSize().then(if (page != null) Modifier.layerBackdrop(page) else Modifier)) {
+                // State 2's full-bleed aurora fades and settles in while the inset card
+                // expands over it; it also feeds the frosted changelog card's view blur.
+                Image(
+                    painterResource(R.drawable.update_aurora), contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize().alpha(expansion)
+                        .graphicsLayer {
+                            val settle = 1.1f - 0.1f * expansion
+                            scaleX = settle
+                            scaleY = settle
+                        }
+                        .then(artworkDrift)
+                        .then(if (artwork != null && expanded) Modifier.layerBackdrop(artwork) else Modifier),
+                )
+                Column(
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxSize().windowInsetsPadding(horizontalInsets)
+                        // The nested-scroll variant also receives drags when the page fits entirely.
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .couiVerticalScroll(scroll)
+                        .padding(top = headerSpace, bottom = bottomSpace + 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    UpdateHeroCard(state, target, phase, expansion, heroHeight, heroInset, heroRadius, heroShift, artworkDrift, model::checkForUpdates, model::downloadUpdate)
+                    AnimatedVisibility(
+                        visible = phase <= 1,
+                        enter = fadeIn(tween(200)),
+                        exit = fadeOut(tween(260)),
+                    ) {
+                        UpdateStateOneDetails(state, target, phase, readOnlyRelease, model)
+                    }
+                    AnimatedVisibility(
+                        visible = phase >= 3 && displayedRelease != null,
+                        enter = slideInVertically(tween(430, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(320)),
+                        exit = fadeOut(tween(120)),
+                    ) {
+                        Box(Modifier.offset(y = (-16).dp)) {
+                            UpdateInfoPanel(state, displayedRelease, sections, model, artwork, blurHeightLimit)
+                        }
+                    }
+                    // The merged 关于软件 content closes the page in both states. Over the
+                    // aurora it sits on a theme sheet so its rows keep their contrast; on
+                    // State 1's plain background the sheet is the page background itself.
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = if (expanded) 4.dp else 26.dp)
+                            .then(
+                                if (expanded) Modifier.background(colors.backgroundWithCard, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                                else Modifier,
+                            )
+                            .padding(top = if (expanded) 10.dp else 0.dp),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        AboutSoftwareSection(Modifier.widthIn(max = UpdateWidth).fillMaxWidth())
+                    }
                 }
             }
+
             AnimatedVisibility(
                 visible = showFooter,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                enter = fadeIn(tween(210)), exit = fadeOut(tween(100)),
+                enter = slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(240)),
+                exit = fadeOut(tween(100)),
             ) {
                 UpdateActions(
                     state, model, activity,
@@ -318,52 +472,454 @@ private fun UpdatePageContent(
     }
 }
 
+/**
+ * The hero number is the app's own base version, derived from the version name it is
+ * given: "0.8.7-COUI-ui-preview.7" -> "0.8.7". Callers pass the installed build's
+ * [BuildConfig.VERSION_NAME] or the manifest's version name; the page never carries a
+ * version number of its own, so the next real release morphs to whatever it is.
+ */
+internal fun updateHeroVersion(versionName: String = BuildConfig.VERSION_NAME): String =
+    versionName.takeWhile { it.isDigit() || it == '.' }.trimEnd('.').ifEmpty { versionName }
+
 @Composable
-private fun UpdateToolbarButton(modifier: Modifier, onClick: () -> Unit, description: String, isBack: Boolean) {
-    IconButton(onClick = onClick, modifier = modifier.size(48.dp), material = false) {
+private fun UpdateHeroCard(
+    state: UpdateUiState,
+    target: AppUpdate?,
+    phase: Int,
+    expansion: Float,
+    height: Dp,
+    inset: Dp,
+    radius: Dp,
+    shift: Dp,
+    artworkDrift: Modifier,
+    onCheck: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    // The morph's two ends are both data: the installed version while State 1 rests, the
+    // found release's version from phase 1 on — flipped inside the still-inset card.
+    val heroVersion = if (phase >= 1 && target != null) updateHeroVersion(target.versionName) else updateHeroVersion()
+    val treatment by animateFloatAsState(
+        if (phase >= 1) 1f else 0f,
+        tween(520, easing = FastOutSlowInEasing), label = "update artwork treatment",
+    )
+    val digitColor by animateColorAsState(
+        if (phase >= 1) Color.White else UpdateDigitWarm,
+        tween(460), label = "update digit color",
+    )
+    val digitSize by animateFloatAsState(
+        if (phase >= 2) 56f else 64f,
+        tween(560, easing = FastOutSlowInEasing), label = "update digit size",
+    )
+    // In State 1 the inset card is the page's check-for-updates surface: tapping it
+    // runs the same check as the menu's 重新检查更新 item, with COUI haptic feedback.
+    // Once the morph has started (phase >= 1) or a check is already running the
+    // card is inert.
+    val haptic = rememberCouiHaptic()
+    val pressSource = remember { MutableInteractionSource() }
+    val pressed by pressSource.collectIsPressedAsState()
+    // The press response is motion, never a flash: the whole card settles a breath
+    // smaller on a spring, and the aurora's light swells once under the finger and
+    // dies back down on the bloom layer below. (Round 4's flat white wash at 0.14
+    // alpha read as a cheap blink; nothing in this path paints a flat overlay.)
+    val pressScale by animateFloatAsState(
+        if (pressed) .985f else 1f,
+        spring(dampingRatio = .72f, stiffness = Spring.StiffnessMediumLow), label = "update hero press scale",
+    )
+    val pressBloom by animateFloatAsState(
+        if (pressed) 1f else 0f,
+        spring(dampingRatio = .58f, stiffness = Spring.StiffnessLow), label = "update hero press bloom",
+    )
+    // The status pill's glass base: a recording of this card's artwork stack
+    // alone (the picture, its treatment washes and the flowing light — the
+    // wrapped stack below), handed to the pill through LocalMaterialBackdrop.
+    // The pill and everything above the artwork stay out of the recording, so
+    // the glass under the pill is the picture itself, in the artwork's current
+    // Ken Burns frame — never a copy of the pill.
+    val pillBackdrop = rememberLayerBackdrop()
+    val pillMaterialBackdrop = rememberMaterialBackdropProvider(pillBackdrop)
+    Box(
+        Modifier.widthIn(max = UpdateWidth).fillMaxWidth().padding(horizontal = inset).padding(top = 6.dp),
+    ) {
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = .13f))
-                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .06f), Color.White.copy(alpha = .16f))), CircleShape),
-            contentAlignment = Alignment.Center,
+            Modifier.fillMaxWidth().height(height)
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                .clip(RoundedCornerShape(radius))
+                .clickable(
+                    interactionSource = pressSource,
+                    indication = null,
+                    role = Role.Button,
+                    enabled = phase == 0 && !state.checking,
+                ) {
+                    haptic(CouiHapticEffect.Switch)
+                    onCheck()
+                },
         ) {
-            if (isBack) Icon(COUIIcons.Back, description, Modifier.size(25.dp), tint = Color.White)
-            else Icon(painterResource(R.drawable.update_more_vertical), description, Modifier.size(24.dp), tint = Color.White)
+            // The artwork stack, recorded on its own for the status pill's glass
+            // base (see pillBackdrop above): picture, treatment washes and the
+            // flowing light — everything the pill's glass may show, and nothing
+            // above it (no bloom, no digits, no pill).
+            Box(Modifier.fillMaxSize().layerBackdrop(pillBackdrop)) {
+                // The card's own artwork hands over to the full-bleed layer as the expansion
+                // completes, so the hero zone ends up showing one continuous crop. Both
+                // crops carry the same Ken Burns drift (artworkDrift), so the handover
+                // never jumps.
+                Image(
+                    painterResource(R.drawable.update_aurora), contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize().alpha(1f - expansion).then(artworkDrift),
+                )
+                // One artwork, two treatments: the installed version's warm wash crossfades
+                // into the found release's deeper night treatment during the in-card morph.
+                Box(
+                    Modifier.fillMaxSize().alpha(1f - expansion).background(
+                        Brush.verticalGradient(
+                            listOf(UpdateDigitWarm.copy(alpha = .16f * (1f - treatment)), Color.Transparent),
+                        ),
+                    ),
+                )
+                Box(
+                    Modifier.fillMaxSize().alpha(1f - expansion).background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, UpdateNight.copy(alpha = .34f * treatment)),
+                        ),
+                    ),
+                )
+                // The flowing light rides ABOVE the treatment washes: at rest in State 1
+                // the washes are the morph's endpoints (the night wash is fully off, the
+                // warm wash only tints the top), and the drift must read as moving light
+                // over the picture, never as a tint buried under them.
+                UpdateAuroraDrift(Modifier.fillMaxSize().alpha(1f - expansion))
+            }
+            // The press bloom: a warm swell of light that grows out of the artwork
+            // while the finger is down and settles back as it lifts — the second
+            // half of the press response, paired with the card's spring scale. The
+            // bloom value is read only inside the graphicsLayer block (layer phase),
+            // so the press animation never recomposes the card.
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    alpha = (1f - expansion) * pressBloom
+                    val swell = 1f + .18f * pressBloom
+                    scaleX = swell
+                    scaleY = swell
+                }.background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, UpdateDigitWarm.copy(alpha = .30f), Color.Transparent),
+                    ),
+                ),
+            )
+            Column(
+                Modifier.fillMaxSize().offset(y = shift),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                MorphVersionText(heroVersion, digitSize.sp, digitColor, Modifier.testTag("update_hero"))
+                Text(
+                    stringResource(R.string.update_hero_app),
+                    style = COUITheme.textStyles.description.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                    color = digitColor.copy(alpha = .92f),
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            AnimatedVisibility(
+                visible = phase <= 1,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+                enter = fadeIn(tween(200)), exit = fadeOut(tween(180)),
+            ) {
+                // The pill is its own component with its own tap target (see
+                // UpdateStatusPill): it acts on the state it displays, and its
+                // taps are consumed there, never reaching the card's tap-to-check
+                // underneath. The action follows the displayed state: a found
+                // release starts the download flow (the same call the State 2
+                // bottom button makes); every other resting state re-checks;
+                // while checking, or once the morph has started, it is inert.
+                val pillAction: (() -> Unit)? = when {
+                    phase != 0 || state.checking -> null
+                    target != null -> onDownload
+                    else -> onCheck
+                }
+                // Only the pill receives the material backdrop provider, fed by
+                // the card's artwork-only recording: its COUI Button then fills
+                // itself with the library's backdrop-blur glass (the transparent
+                // preset) — the picture under the pill, nothing of the pill.
+                CompositionLocalProvider(LocalMaterialBackdrop provides pillMaterialBackdrop) {
+                    UpdateStatusPill(state, target != null, pillAction)
+                }
+            }
         }
     }
 }
 
+/**
+ * The Ken Burns drift of the aurora artwork itself: the picture slowly scales and
+ * wanders, so the light in it visibly moves even before any overlay is considered.
+ * A 14 s reverse loop scales 1.05 → 1.13 (never below 1.05, so the crop always
+ * overscans the frame by at least 2.5% per side) while a 19 s reverse loop walks
+ * the translation ±1.5% of the width / ±1% of the height — inside the overscan,
+ * so no edge ever shows. Both values are read only inside the graphicsLayer
+ * block (layer phase): the infinite transition invalidates the layer's draw,
+ * never the composition of the scrolling column around it.
+ */
 @Composable
-private fun UpdateHero() {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(painterResource(R.drawable.update_coui_17), contentDescription = null, modifier = Modifier.size(80.dp, 67.dp).testTag("update_hero"))
+private fun rememberAuroraDriftModifier(): Modifier {
+    val transition = rememberInfiniteTransition(label = "update aurora ken burns")
+    val scale = transition.animateFloat(
+        initialValue = 1.05f, targetValue = 1.13f,
+        animationSpec = infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "update aurora ken burns scale",
+    )
+    val drift = transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(19_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "update aurora ken burns drift",
+    )
+    return Modifier.graphicsLayer {
+        val s = scale.value
+        scaleX = s
+        scaleY = s
+        translationX = (drift.value - .5f) * size.width * .03f
+        translationY = (drift.value - .5f) * size.height * .02f
+    }
+}
+
+/**
+ * The flowing light over the State 1 artwork: two aurora hues (a warm amber and
+ * a violet) drift diagonally across the card on independent, seconds-long loops —
+ * an 11 s sweep and a 7.3 s breathing of the hues' strength. Their peak alphas
+ * (0.30 / 0.26, breathed between 55% and 100%) are strong enough to read as
+ * moving light over the saturated picture, not as a static tint — the round-5
+ * peaks (0.13 / 0.11) were imperceptible on a real device. The animated values
+ * are read only in the draw phase (drawWithContent), so the loops cost no
+ * recomposition of the page. The layer is artwork, not chrome (its hues are
+ * artwork colors in the UpdateNight family, not UI tokens), and callers fade it
+ * out with the rest of the card's layers as the expansion hands over to the
+ * full-bleed aurora.
+ */
+@Composable
+private fun UpdateAuroraDrift(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "update aurora drift")
+    val sweep = transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(11_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "update aurora sweep",
+    )
+    val breathe = transition.animateFloat(
+        initialValue = .55f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(7_300, easing = LinearEasing), RepeatMode.Reverse),
+        label = "update aurora breathe",
+    )
+    Box(
+        modifier.drawWithContent {
+            drawContent()
+            val s = sweep.value
+            val b = breathe.value
+            drawRect(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color(0xFFFF8A3D).copy(alpha = .30f * b),
+                        Color(0xFF8A6CFF).copy(alpha = .26f * b),
+                        Color.Transparent,
+                    ),
+                    start = Offset(-320f + 560f * s, -80f),
+                    end = Offset(240f + 560f * s, 420f),
+                ),
+            )
+        },
+    )
+}
+
+/**
+ * The glass pill inside the hero card: checking, found, up-to-date — the State 1
+ * status, and the page's single source of it (no second status line exists under
+ * the card). The pill is COUI's own Button, built exactly like the COUI example
+ * app's About hero action (a COUI button with the transparent factory over
+ * artwork), and it is a two-layer glass capsule:
+ *
+ * - Base layer: the Button's backdrop blur. The caller provides a
+ *   [LocalMaterialBackdrop] fed by a recording of the card's artwork stack
+ *   alone, and the transparent preset (25px blur, overlay + luminosity tints)
+ *   replaces the fill — the glass IS the picture beneath the pill, in the
+ *   artwork's current Ken Burns frame, so the capsule looks carved into the
+ *   artwork at rest, mid-scroll, mid-press and mid-morph. With no provider
+ *   (blur off / no runtime shaders) the Button keeps the transparent factory's
+ *   translucent white fill — COUI's own non-blur fallback.
+ * - Sheen layer: the library material layer over the base — edge lighting and
+ *   inner shadow, plus the touch spotlight that glows up under the finger,
+ *   follows it while it drags across the pill, and spreads and fades as it
+ *   lifts (the same `COUISpotLightEffect` the example's capsule runs).
+ *
+ * The pill has exactly ONE outline: the Button's own capsule. The pre-round-6
+ * hand-rolled pill's border ring (`Modifier.border` with a RoundedCornerShape)
+ * is deleted: it sat OUTSIDE the Button's touch-motion layer, so the Button's
+ * capsule slid inside a static ring on every press/drag — the doubled border
+ * at rest and the detached pale twin in the user's recording.
+ *
+ * It is its own tap target, separate from the card underneath: the Button's
+ * click consumes the tap, so a press on the pill never falls through to the
+ * card's tap-to-check. [onAction] is the primary action for the state the pill
+ * displays (the caller maps: found → download, resting states → check), or
+ * null while a check is running or the morph has started, when the pill is
+ * disabled — the transparent factory's disabled colors equal its enabled ones,
+ * so the inert pill looks exactly like the live one.
+ */
+@Composable
+private fun UpdateStatusPill(state: UpdateUiState, hasTarget: Boolean, onAction: (() -> Unit)?) {
+    val text = when {
+        state.checking -> stringResource(R.string.update_detecting)
+        hasTarget -> stringResource(R.string.update_found_new)
+        state.error != null -> stringResource(R.string.update_failed)
+        state.publishedRelease != null -> stringResource(R.string.update_latest)
+        else -> stringResource(R.string.update_not_checked)
+    }
+    val haptic = rememberCouiHaptic()
+    Button(
+        onClick = {
+            haptic(CouiHapticEffect.Switch)
+            onAction?.invoke()
+        },
+        enabled = onAction != null,
+        minWidth = 0.dp,
+        minHeight = 32.dp,
+        cornerRadius = 16.dp,
+        colors = ButtonDefaults.buttonColorsTransparent(),
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            if (state.checking) {
+                CircularProgressIndicator(
+                    size = 13.dp, strokeWidth = 2.dp,
+                    colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = Color.White),
+                )
+            }
+            AnimatedContent(
+                targetState = text,
+                transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) },
+                label = "update pill text",
+            ) { value ->
+                Text(value, color = Color.White, style = COUITheme.textStyles.bodyS, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+/**
+ * One digit of the hero number. When its character changes it flips over — the old digit
+ * rotates away around the horizontal axis, the new one rotates in — while
+ * [MorphVersionText]'s liquid pulse softens the whole number, approximating the
+ * reference's blob morph from primitives the project already uses.
+ */
+@Composable
+private fun FlipDigit(digit: Char, fontSize: TextUnit, color: Color) {
+    var shown by remember { mutableStateOf(digit) }
+    val rotation = remember { Animatable(0f) }
+    LaunchedEffect(digit) {
+        if (digit != shown) {
+            rotation.animateTo(86f, tween(180, easing = FastOutSlowInEasing))
+            shown = digit
+            rotation.snapTo(-86f)
+            rotation.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
+        }
+    }
+    val style = COUITheme.textStyles.headlineL.copy(
+        fontSize = fontSize, lineHeight = fontSize * 1.12f, fontWeight = FontWeight.Bold,
+    )
+    val measurer = rememberTextMeasurer()
+    val cellWidth = with(LocalDensity.current) {
+        measurer.measure(AnnotatedString(if (digit == '.') "." else "0"), style).size.width.toDp()
+    }
+    Box(Modifier.width(cellWidth), contentAlignment = Alignment.Center) {
         Text(
-            stringResource(R.string.update_hero_design),
-            style = COUITheme.textStyles.bodyL.copy(fontSize = 23.sp, lineHeight = 27.sp), color = Color.White,
-        )
-        Text(
-            stringResource(R.string.update_hero_app),
-            style = COUITheme.textStyles.description.copy(fontSize = 12.sp, lineHeight = 16.sp), color = Color.White,
+            shown.toString(), style = style, color = color,
+            modifier = Modifier.graphicsLayer { rotationX = rotation.value; cameraDistance = 9f * density },
         )
     }
 }
 
 @Composable
-private fun UpdateCurrentVersion(state: UpdateUiState) {
-    Column(
-        Modifier.widthIn(max = UpdateWidth).padding(horizontal = 30.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+private fun MorphVersionText(version: String, fontSize: TextUnit, color: Color, modifier: Modifier = Modifier) {
+    // A liquid pulse rides the digit flips: while any digit turns over, the whole number
+    // swells slightly and softens (blur), then settles — one continuous motion with the
+    // version-string transition below the card, which shares the tween family.
+    val pulse = remember { Animatable(0f) }
+    var seen by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(version) {
+        if (seen != null && seen != version) {
+            pulse.snapTo(0f)
+            pulse.animateTo(1f, tween(640, easing = FastOutSlowInEasing))
+        }
+        seen = version
+    }
+    val wave = sin(pulse.value * PI).toFloat().coerceAtLeast(0f)
+    Row(
+        modifier = modifier
+            .graphicsLayer {
+                val scale = 1f + 0.05f * wave
+                scaleX = scale
+                scaleY = scale
+            }
+            .blur((5f * wave).dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            stringResource(R.string.update_current_version, BuildConfig.VERSION_NAME),
-            modifier = Modifier.testTag("update_version"), color = Color.White, textAlign = TextAlign.Center,
-            style = COUITheme.textStyles.bodyS,
-        )
-        if (state.checking) CircularProgressIndicator(size = 20.dp)
-        Text(
-            if (state.checking) stringResource(R.string.update_checking) else state.status.ifBlank { stringResource(R.string.update_not_checked) },
-            style = COUITheme.textStyles.description, color = Color.White.copy(alpha = .9f), textAlign = TextAlign.Center,
-        )
+        version.forEach { ch -> FlipDigit(ch, fontSize, color) }
+    }
+}
+
+/** State 1's below-card block: the 软件版本 line, the status caption, and the error / read-only cards. */
+@Composable
+private fun UpdateStateOneDetails(
+    state: UpdateUiState,
+    target: AppUpdate?,
+    phase: Int,
+    readOnlyRelease: AppUpdate?,
+    model: UpdateViewModel,
+) {
+    val colors = COUITheme.colorScheme
+    val styles = COUITheme.textStyles
+    // The full version string turns over in step with the digits (same tween family,
+    // synchronized to the in-card morph): the installed build's string at rest, the
+    // manifest's string once a release is found. No shortening — the full strings.
+    val versionValue = if (phase >= 1 && target != null) target.versionName else BuildConfig.VERSION_NAME
+    Column(
+        Modifier.widthIn(max = UpdateWidth).fillMaxWidth().padding(horizontal = 30.dp, vertical = 18.dp),
+    ) {
+        Text(stringResource(R.string.update_software_version), style = styles.bodyS, color = colors.labelSecondary)
+        AnimatedContent(
+            targetState = versionValue,
+            transitionSpec = {
+                (fadeIn(tween(300)) + slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 3 }) togetherWith
+                    (fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 3 })
+            },
+            label = "update version string",
+        ) { value ->
+            Text(
+                value, Modifier.padding(top = 3.dp).testTag("update_version"),
+                style = styles.bodyM, color = colors.labelPrimary,
+            )
+        }
+        // No status line under the version string: the glass pill inside the hero
+        // card is the single source of update status on this page (checking /
+        // found / up-to-date / failed). This block used to repeat state.status
+        // here, so the same state showed twice on one screen.
+        if (state.error != null) {
+            // The error block keeps its night-card styling (its texts are written for it)
+            // as a dark card on State 1's plain background.
+            Box(
+                Modifier.fillMaxWidth().padding(top = 16.dp).clip(UpdatePanelShape)
+                    .background(UpdatePanelTint).padding(horizontal = 18.dp, vertical = 18.dp),
+            ) { UpdateError(state, model) }
+        } else if (readOnlyRelease != null && target == null) {
+            Text(
+                stringResource(R.string.update_published_version) + "：" + readOnlyRelease.versionName,
+                Modifier.padding(top = 12.dp), style = styles.bodyS, color = colors.labelPrimary,
+            )
+            Text(
+                stringResource(R.string.update_published_preview_notice, BuildConfig.VERSION_NAME),
+                Modifier.padding(top = 6.dp), style = styles.description, color = colors.labelSecondary,
+            )
+        }
     }
 }
 
@@ -384,7 +940,6 @@ private fun UpdateInfoPanel(
         Modifier.background(UpdatePanelTint.copy(alpha = .72f), UpdatePanelShape)
     }
     val styles = COUITheme.textStyles
-    var notesExpanded by rememberSaveable(release?.versionCode) { mutableStateOf(true) }
     Column(
         Modifier.widthIn(max = UpdateWidth).fillMaxWidth().padding(horizontal = 18.dp)
             .onSizeChanged { panelHeight = it.height }.clip(UpdatePanelShape).then(panel).border(1.dp, Color.White.copy(alpha = .11f), UpdatePanelShape)
@@ -394,11 +949,18 @@ private fun UpdateInfoPanel(
             style = styles.bodyL.copy(fontSize = 20.sp), color = Color.White,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
         val size = release?.sizeBytes?.takeIf { it > 0 }?.let(::updateSize)
-        Text(
-            listOfNotNull(release?.versionName ?: BuildConfig.VERSION_NAME, size).joinToString(" | "),
+        val versionLine = listOfNotNull(release?.versionName ?: BuildConfig.VERSION_NAME, size).joinToString(" | ")
+        AnimatedContent(
+            targetState = versionLine,
+            transitionSpec = {
+                (fadeIn(tween(300)) + slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 3 }) togetherWith
+                    (fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 3 })
+            },
+            label = "update panel version",
             modifier = Modifier.padding(top = 4.dp).testTag("update_version"),
-            style = styles.bodyS.copy(fontSize = 16.sp), color = Color.White.copy(alpha = .9f),
-        )
+        ) { value ->
+            Text(value, style = styles.bodyS.copy(fontSize = 16.sp), color = Color.White.copy(alpha = .9f))
+        }
         if (!state.canInstallOfficialUpdates && release != null) {
             Text(stringResource(R.string.update_published_preview_notice, BuildConfig.VERSION_NAME),
                 modifier = Modifier.padding(top = 8.dp), style = styles.description,
@@ -413,32 +975,73 @@ private fun UpdateInfoPanel(
             }
         }
         if (release != null && sections.isNotEmpty()) {
-            val notesState = stringResource(if (notesExpanded) R.string.update_expanded else R.string.update_collapsed)
             Spacer(Modifier.height(16.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .12f)))
+            HorizontalDivider(color = Color.White.copy(alpha = .12f))
+            Text(
+                stringResource(R.string.update_notes), style = styles.bodyL.copy(fontSize = 20.sp),
+                color = Color.White, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 12.dp).semantics { heading() },
+            )
+            Column(
+                Modifier.fillMaxWidth().padding(top = 6.dp).testTag("update_notes"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                sections.forEachIndexed { index, section ->
+                    UpdateNoteSection(section, initiallyExpanded = index == 0)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One changelog section in the reference's structure: a collapsible header (title +
+ * chevron), a bold headline (the section's first line) and full body paragraphs. The
+ * notes' own order is preserved, so a closing 注意事项 section stays last.
+ */
+@Composable
+private fun UpdateNoteSection(section: ReleaseNoteSection, initiallyExpanded: Boolean) {
+    val styles = COUITheme.textStyles
+    var expanded by rememberSaveable(section.title, initiallyExpanded) { mutableStateOf(initiallyExpanded) }
+    Column(Modifier.fillMaxWidth()) {
+        if (section.title != null) {
+            val notesState = stringResource(if (expanded) R.string.update_expanded else R.string.update_collapsed)
             Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp),
+                Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    stringResource(R.string.update_notes), style = styles.bodyL.copy(fontSize = 20.sp),
+                    section.title, style = styles.bodyM.copy(fontSize = 17.sp),
                     color = Color.White, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )
                 IconButton(
-                    onClick = { notesExpanded = !notesExpanded }, modifier = Modifier.size(40.dp)
-                        .semantics { stateDescription = notesState }.testTag("update_notes_toggle"), material = false,
+                    onClick = { expanded = !expanded }, modifier = Modifier.size(40.dp)
+                        .semantics { stateDescription = notesState },
+                    material = false,
                 ) {
                     Box(Modifier.size(34.dp).background(Color.White.copy(alpha = .08f), CircleShape), contentAlignment = Alignment.Center) {
-                        UpdateChevron(if (notesExpanded) stringResource(R.string.update_collapse_notes) else stringResource(R.string.update_expand_notes), notesExpanded)
+                        UpdateChevron(if (expanded) stringResource(R.string.update_collapse_notes) else stringResource(R.string.update_expand_notes), expanded)
                     }
                 }
             }
-            AnimatedVisibility(
-                visible = notesExpanded,
-                enter = expandVertically(tween(260)) + fadeIn(tween(180)),
-                exit = shrinkVertically(tween(230)) + fadeOut(tween(110)),
-            ) { UpdateReleaseNotes(sections) }
+        }
+        AnimatedVisibility(
+            visible = section.title == null || expanded,
+            enter = expandVertically(tween(260)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(230)) + fadeOut(tween(110)),
+        ) {
+            Column(Modifier.padding(top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                section.items.forEachIndexed { index, note ->
+                    if (index == 0) {
+                        Text(note, style = styles.bodyM.copy(fontSize = 16.sp, lineHeight = 24.sp),
+                            color = Color.White, fontWeight = FontWeight.SemiBold)
+                    } else {
+                        Text(note, style = styles.bodyS.copy(fontSize = 15.sp, lineHeight = 23.sp),
+                            color = Color.White.copy(alpha = .86f))
+                    }
+                }
+            }
         }
     }
 }
@@ -447,30 +1050,9 @@ private fun UpdateInfoPanel(
 private fun UpdateChevron(label: String, expanded: Boolean) {
     val rotation by animateFloatAsState(if (expanded) 0f else 180f, tween(240), label = "release notes chevron")
     Icon(
-        painterResource(R.drawable.update_chevron), contentDescription = label, tint = Color.White,
+        COUIIcons.ExpandLess, contentDescription = label, tint = Color.White,
         modifier = Modifier.size(18.dp).rotate(rotation),
     )
-}
-
-@Composable
-private fun UpdateReleaseNotes(sections: List<ReleaseNoteSection>) {
-    val styles = COUITheme.textStyles
-    Column(Modifier.fillMaxWidth().padding(top = 22.dp).testTag("update_notes"), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        sections.forEach { section ->
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                section.title?.let {
-                    Text(it, style = styles.bodyS.copy(fontSize = 16.sp), color = Color.White, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.semantics { heading() })
-                }
-                section.items.forEach { note ->
-                    Row(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("•", color = Color.White.copy(alpha = .86f), style = styles.bodyS)
-                        Text(note, color = Color.White.copy(alpha = .86f), style = styles.bodyS.copy(fontSize = 15.sp, lineHeight = 23.sp))
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -482,46 +1064,82 @@ private fun UpdateMenu(
     onOpenRoutes: () -> Unit,
     onClose: () -> Unit,
 ) {
+    // Dismissal follows the COUI demo / this app's account menu exactly: default
+    // renderInRootScaffold (the popup registers in the root Scaffold's host) and
+    // NO popupModifier. ListPopupLayout applies popupModifier to the popup's
+    // full-screen outside-tap catcher Box before fillMaxSize, so the previous
+    // widthIn(max = 260.dp) shrank the catcher to a 260dp strip — taps on the
+    // right side of the screen, the ⋮ anchor included, never reached the dismiss
+    // detector and the menu felt impossible to close. The menu's own width is
+    // governed by minWidth and the layout's available-width measurement.
     OverlayListPopup(
         show = show, alignment = PopupPositionProvider.Align.End, onDismissRequest = onClose,
-        popupModifier = Modifier.widthIn(max = 260.dp), minWidth = 176.dp, renderInRootScaffold = false,
+        minWidth = 176.dp,
     ) {
         ListPopupColumn {
+            // The rows are the popup's own row component — DropdownImpl, the row
+            // the COUI example app builds its ListPopupColumn menus from
+            // (demo/menus/ListPopupDemo.kt, ListPopupRows) — not a hand-rolled
+            // Surface row. DropdownImpl takes no modifier, so each row's test tag
+            // rides on a wrapping Box with the row's exact bounds.
             if (routes) {
-                Column(Modifier.selectableGroup()) {
-                    UpdateSource.entries.forEach { source ->
-                        val selected = state.source == source
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .selectable(selected, enabled = !state.downloading, role = Role.RadioButton) {
-                                    model.selectSource(source)
-                                    onClose()
-                                }.testTag("update_source_${source.name.lowercase(Locale.ROOT)}")
-                                .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(source.label, Modifier.weight(1f), style = COUITheme.textStyles.bodyS)
-                            if (selected) Icon(COUIIcons.Ok, null, Modifier.size(18.dp), tint = COUITheme.colorScheme.primary)
-                        }
+                val entries = UpdateSource.entries
+                entries.forEachIndexed { index, source ->
+                    Box(Modifier.testTag("update_source_${source.name.lowercase(Locale.ROOT)}")) {
+                        DropdownImpl(
+                            item = DropdownItem(text = source.label),
+                            optionSize = entries.size,
+                            isSelected = state.source == source,
+                            index = index,
+                            enabled = !state.downloading,
+                            onSelectedIndexChange = {
+                                model.selectSource(source)
+                                onClose()
+                            },
+                        )
                     }
                 }
             } else {
-                if (!state.downloading) {
-                    UpdateMenuItem(stringResource(R.string.update_routes), "update_route_toggle", onOpenRoutes)
-                    if (!state.checking) UpdateMenuItem(stringResource(R.string.update_check), "update_check_again") {
-                        onClose()
-                        model.checkForUpdates()
-                    }
-                    if (!state.checking && state.update != null && state.downloadedFile == null) {
-                        UpdateMenuItem(stringResource(R.string.update_background), "update_download_background") {
-                            onClose()
-                            model.downloadUpdateInBackground()
+                val menuActions = buildList {
+                    if (!state.downloading) {
+                        add(Triple(stringResource(R.string.update_routes), "update_route_toggle") { onOpenRoutes() })
+                        if (!state.checking) {
+                            add(Triple(stringResource(R.string.update_check), "update_check_again") {
+                                onClose()
+                                model.checkForUpdates()
+                            })
                         }
+                        if (!state.checking && state.update != null && state.downloadedFile == null) {
+                            add(Triple(stringResource(R.string.update_background), "update_download_background") {
+                                onClose()
+                                model.downloadUpdateInBackground()
+                            })
+                        }
+                    } else {
+                        add(Triple(stringResource(R.string.update_background), "update_menu_background") {
+                            onClose()
+                            model.minimizeToBackground()
+                        })
+                        add(Triple(stringResource(R.string.update_cancel), "update_menu_cancel") {
+                            onClose()
+                            model.cancelDownload()
+                        })
                     }
-                } else {
-                    UpdateMenuItem(stringResource(R.string.update_background), "update_menu_background") { onClose(); model.minimizeToBackground() }
-                    UpdateMenuItem(stringResource(R.string.update_cancel), "update_menu_cancel") { onClose(); model.cancelDownload() }
                 }
+                menuActions.forEachIndexed { index, (label, tag, action) ->
+                    Box(Modifier.testTag(tag)) {
+                        DropdownImpl(
+                            text = label,
+                            optionSize = menuActions.size,
+                            isSelected = false,
+                            index = index,
+                            onSelectedIndexChange = { action() },
+                        )
+                    }
+                }
+                // The automatic-checks row is a layout row, not a menu action:
+                // DropdownItem has no trailing-control slot, and the control it
+                // carries is COUI's own Switch.
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -530,15 +1148,6 @@ private fun UpdateMenu(
                     Switch(state.automaticChecksEnabled, model::setAutomaticChecksEnabled, Modifier.testTag("settings_auto_update"))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun UpdateMenuItem(label: String, tag: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = Color.Transparent, modifier = Modifier.fillMaxWidth().testTag(tag)) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-            Text(label, style = COUITheme.textStyles.bodyS)
         }
     }
 }
@@ -609,19 +1218,21 @@ private fun UpdateDownloadActions(state: UpdateUiState, model: UpdateViewModel) 
 
 @Composable
 private fun UpdateButton(label: String, tag: String, modifier: Modifier = Modifier, primary: Boolean = true, onClick: () -> Unit) {
-    val fill = if (primary) Modifier.background(
-        Brush.verticalGradient(listOf(Color(0xFF147EE6), UpdateButtonBlue, Color(0xFF238FEC))), CircleShape,
-    ).border(1.dp, Color.White.copy(alpha = .24f), CircleShape) else Modifier
+    // The capsule is COUI's own Button end to end (the library component for the
+    // ColorOS control): the primary keeps the update page's blue through the primary
+    // color factory, the secondary is COUI's transparent button — the variant COUI
+    // defines for buttons laid over dark backdrops. The hand-painted gradient fill,
+    // border and the material opt-out that used to fake the capsule are gone; the
+    // COUI press scale / material layer now provide the press feedback.
     Button(
         onClick = onClick,
-        cornerRadius = 28.dp,
         minHeight = 48.dp,
-        material = ButtonMaterial.None,
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        colors = ButtonDefaults.buttonColorsPrimary(
-            color = if (primary) Color.Transparent else Color.White.copy(alpha = .15f), contentColor = Color.White,
-        ),
-        modifier = modifier.fillMaxWidth().then(fill).testTag(tag),
+        colors = if (primary) {
+            ButtonDefaults.buttonColorsPrimary(color = UpdateButtonBlue, contentColor = Color.White)
+        } else {
+            ButtonDefaults.buttonColorsTransparent()
+        },
+        modifier = modifier.fillMaxWidth().testTag(tag),
     ) {
         Text(label, style = COUITheme.textStyles.bodyM.copy(fontSize = if (primary) 17.sp else 14.sp),
             color = Color.White, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
