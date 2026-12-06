@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.AppearFade
 import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -249,7 +251,7 @@ internal const val DramaPosterRatio = 7f / 10f
 internal fun PosterImage(url: String, modifier: Modifier) {
     if (url.isNotBlank()) {
         val context = LocalContext.current
-        val request = remember(context, url) { ImageRequest.Builder(context).data(url).crossfade(true).build() }
+        val request = remember(context, url) { ImageRequest.Builder(context).data(url).crossfade(AppMotion.ImageCrossfadeMillis).build() }
         AsyncImage(model = request, contentDescription = null, modifier = modifier, contentScale = ContentScale.Fit)
     }
 }
@@ -294,5 +296,9 @@ internal fun FailurePanel(message: String, onRetry: () -> Unit, tag: String = "r
 
 @Composable
 internal fun EmptyPrompt(title: String, subtitle: String) {
-    EmptyState(title, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 40.dp), subtitle = subtitle)
+    // 全 App 空状态的唯一实现点（搜索 / 首页 / 片库 / 排行 / 发现都经此处）：
+    // 第十三轮在此统一补出现淡入，一处改、全处一致，不再条件渲染瞬现。
+    AppearFade {
+        EmptyState(title, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 40.dp), subtitle = subtitle)
+    }
 }

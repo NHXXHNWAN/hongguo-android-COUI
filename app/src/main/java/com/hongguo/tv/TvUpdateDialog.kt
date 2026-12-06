@@ -12,7 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.*
+import com.hongguo.android.ui.AppMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -148,8 +150,19 @@ internal fun TvUpdateDialog(state: UpdateUiState, model: UpdateViewModel, activi
                             section.title?.let { heading ->
                                 Text(heading, color = tvDialogAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             }
-                            section.items.forEach { item ->
-                                Text("• $item", color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 20.sp)
+                            section.blocks.forEach { block ->
+                                // Same Markdown blocks the phone page renders: span
+                                // text is already marker-free, bullets keep their
+                                // dot, and a --- rule becomes a hairline instead of
+                                // leaking into the dialog as literal dashes.
+                                when (block) {
+                                    is ReleaseNoteBlock.Paragraph ->
+                                        Text(block.spans.joinToString("") { it.text }, color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 20.sp)
+                                    is ReleaseNoteBlock.Bullet ->
+                                        Text("• " + block.spans.joinToString("") { it.text }, color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 20.sp)
+                                    ReleaseNoteBlock.Divider ->
+                                        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.15f)))
+                                }
                             }
                         }
                     } else if (state.status.isNotBlank()) {
@@ -157,7 +170,15 @@ internal fun TvUpdateDialog(state: UpdateUiState, model: UpdateViewModel, activi
                     }
 
                     if (state.downloading) {
-                        val progress = state.downloadProgress?.coerceIn(0f, 1f)
+                        // 下载进度平滑（第十三轮，与手机端同一 AppMotion.progressSpec 补间）：
+                        // 百分比文字与进度条共用平滑值；进度未知时维持不确定态。
+                        val rawProgress = state.downloadProgress?.coerceIn(0f, 1f)
+                        val smoothProgress by animateFloatAsState(
+                            targetValue = rawProgress ?: 0f,
+                            animationSpec = AppMotion.progressSpec(),
+                            label = "tvDownloadProgressSmooth",
+                        )
+                        val progress = if (rawProgress == null) null else smoothProgress.coerceIn(0f, 1f)
                         if (progress != null) {
                             val pct = (progress * 100).toInt()
                             val detail = if (update != null && update.sizeBytes > 0) {
