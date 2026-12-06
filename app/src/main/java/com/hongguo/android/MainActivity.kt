@@ -340,7 +340,10 @@ class MainActivity : ComponentActivity() {
                                     // (audit: "the page is still sliding, the bar is already gone"). It now
                                     // sinks/rises over its own height on the shared spring + fade, in step
                                     // with the page transition it accompanies (twelfth round, AppMotion).
-                                    AnimatedVisibility(
+                                    // Fully qualified: this call sits deep inside the wide-layout Row's lambda,
+                                    // so the plain name resolves to the RowScope overload whose implicit
+                                    // receiver is out of scope here; the top-level function is the one meant.
+                                    androidx.compose.animation.AnimatedVisibility(
                                         visible = floatingNav,
                                         modifier = Modifier.align(Alignment.BottomCenter),
                                         enter = slideInVertically(AppMotion.offsetSpring()) { it } + fadeIn(AppMotion.fadeSpec()),
