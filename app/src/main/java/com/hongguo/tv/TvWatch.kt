@@ -10,8 +10,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.hongguo.android.ui.AppMotion
+import kotlin.math.roundToLong
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -232,8 +235,15 @@ private fun WatchPlayer(state: HongguoUiState, model: HongguoViewModel, account:
             }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .84f)).padding(horizontal = 30.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val status = state.playbackError ?: if (state.preparing) state.preparationStage else state.playbackStatus.replace("上滑观看", "可播放")
-                Text("${libraryPositionLabel(playback.positionMs)} / ${libraryPositionLabel(playback.durationMs)}    $status", color = Color.White, fontSize = 14.sp, maxLines = 2)
-                LinearProgressIndicator(progress = { if (playback.durationMs > 0) (playback.positionMs / playback.durationMs.toFloat()).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth())
+                // 播放位置平滑（第十三轮，与手机端同一 AppMotion.progressSpec 补间）：
+                // 时间文本与进度条共用平滑值，两者始终对得上。
+                val smoothPositionMs by animateFloatAsState(
+                    targetValue = playback.positionMs.toFloat(),
+                    animationSpec = AppMotion.progressSpec(),
+                    label = "tvPositionSmooth",
+                )
+                Text("${libraryPositionLabel(smoothPositionMs.roundToLong())} / ${libraryPositionLabel(playback.durationMs)}    $status", color = Color.White, fontSize = 14.sp, maxLines = 2)
+                LinearProgressIndicator(progress = { if (playback.durationMs > 0) (smoothPositionMs / playback.durationMs.toFloat()).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val playLabel = when {
                         state.playbackError != null -> "重试"

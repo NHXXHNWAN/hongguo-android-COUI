@@ -281,7 +281,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
 @Composable
 private fun PreviewPicture(card: DramaCard, preview: TvPreview, modifier: Modifier) {
     Box(modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF171518)), contentAlignment = Alignment.Center) {
-        if (!preview.rendered) AsyncImage(model = card.cover, contentDescription = card.title,
+        if (!preview.rendered) AsyncImage(model = rememberTvCoverRequest(card.cover), contentDescription = card.title,
             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         val mediaPlayer = preview.player
         if (mediaPlayer != null) AndroidView(factory = { context ->
