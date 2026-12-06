@@ -1,5 +1,8 @@
 package com.hongguo.android
 
+import com.hongguo.android.ui.AnimatedLoadingSwap
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.CouiBackButton
 import com.hongguo.android.ui.coui.topBarGlow
 import android.content.ClipData
@@ -501,6 +504,7 @@ internal fun AccountScreen(
     Row(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard)) {
         if (wide) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
+                AccountHeroBackdrop(titleHeight)
                 CouiLazyColumn(
                     state = identityList,
                     modifier = Modifier.fillMaxSize().then(recordedPane)
@@ -513,6 +517,7 @@ internal fun AccountScreen(
             Box(Modifier.width(1.dp).fillMaxHeight().background(COUITheme.colorScheme.divider))
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
+            if (!wide) AccountHeroBackdrop(titleHeight)
             CouiLazyColumn(
                 state = if (wide) rightList else portraitList,
                 modifier = Modifier.fillMaxSize().then(if (wide) Modifier else recordedPane)
@@ -546,6 +551,48 @@ internal fun AccountScreen(
     )
 }
 
+/**
+ * The blue continuity field behind the account page's lists (round 15).
+ *
+ * Root cause of the white crack in the round-13 acceptance recording: the top
+ * bar is a fixed overlay, but the blue brand hero is an item INSIDE the
+ * scrollable list. Anything that displaces the list's content downward — the
+ * COUI overscroll bounce on this short page, an IME-driven relayout, a scroll
+ * restoration — moves the hero's top edge away from the bar's bottom edge, and
+ * the strip between them showed the page's light background: a white crack
+ * between two blue blocks, widening and closing as the displacement changed
+ * (about 100px, closed, then about 210px within t=4–8s of the recording),
+ * with the hero and the card below visibly jumping along.
+ *
+ * This field is painted behind the list, anchored to the page top: solid
+ * primary through the bar's band, then the hero's own gradient family
+ * (primary → primaryText → page background) across the hero's resting span
+ * plus a generous displacement allowance below it. At rest the hero covers
+ * it exactly and it is invisible; the moment the hero is displaced, the
+ * exposed strip shows this field — blue continuous with the bar above and
+ * the hero below — instead of white. Scroll, overscroll and IME can no
+ * longer crack the page open. Placed in both list containers (portrait and
+ * the wide identity pane), which share the same hero-in-list structure.
+ */
+@Composable
+private fun AccountHeroBackdrop(topInset: Dp) {
+    val colors = COUITheme.colorScheme
+    // The hero's resting span below the bar plus the displacement allowance.
+    // The tail of the gradient is covered by the hero and the login card at
+    // rest, so only the blue family in the upper span is ever seen.
+    val heroSpan = 300.dp
+    val span = topInset + heroSpan
+    val brush = remember(colors.primary, colors.primaryText, colors.backgroundWithCard, topInset) {
+        Brush.verticalGradient(
+            0f to colors.primary,
+            (topInset / span).coerceIn(0f, 1f) to colors.primary,
+            ((topInset + 150.dp) / span).coerceIn(0f, 1f) to colors.primaryText,
+            1f to colors.backgroundWithCard,
+        )
+    }
+    Box(Modifier.fillMaxWidth().height(span).background(brush))
+}
+
 @Composable
 private fun AccountCinemaTopBar(
     // No longer read inside the bar: the real SmallTopAppBar applies the status-bar
@@ -566,12 +613,8 @@ private fun AccountCinemaTopBar(
 ) {
     val barBg by animateColorAsState(if (overHero) COUITheme.colorScheme.primary else COUITheme.colorScheme.backgroundWithCard, tween(200), label = "account_bar_bg")
     val titleColor by animateColorAsState(if (overHero) COUITheme.colorScheme.labelOnColor else COUITheme.colorScheme.labelPrimary, tween(200), label = "account_bar_fg")
-    val buttonBg by animateColorAsState(
-        if (overHero) COUITheme.colorScheme.labelOnColor.copy(alpha = 0.16f) else COUITheme.colorScheme.container4,
-        tween(200),
-        label = "account_bar_btn_bg",
-    )
     var menuOpen by remember { mutableStateOf(false) }
+    val menuHaptics = rememberAppHaptics()
 
     // The bar is a real COUI SmallTopAppBar — the same pinned bar every other page
     // uses — not the hand-rolled Box + Row it replaces, whose glow was hand-placed
@@ -580,11 +623,13 @@ private fun AccountCinemaTopBar(
     // clickable). The glow now sits in the bar's glow slot through the shared
     // topBarGlow wiring, driven by the page's COUIScrollBehavior; over the cinema
     // hero the bar keeps its animated solid primary and no glow, as before. The
-    // bar's buttons follow the bar's own two states: off the hero (transparent
-    // bar over the page) they are the library's glass capsules — material panel
-    // on, no fill, the app-wide treatment; over the hero (solid primary bar)
-    // they keep their animated backgroundColor discs with the panel off, the
-    // panel's filters would only draw under the deliberate fill.
+    // bar's buttons are the library's glass capsules in BOTH states since round
+    // 15 — the app-wide standard construction (CouiBackButton / IconButton with
+    // their defaults: material panel on, no fill disc, library 40dp size) — the
+    // same treatment the detail page's back button gets over its hero. The
+    // earlier over-hero exception (animated backgroundColor discs with the
+    // panel off) made this bar's back button the only non-capsule one in the
+    // app and was removed on the user's instruction.
     SmallTopAppBar(
         title = if (startup) stringResource(R.string.startup_login_title) else "我的账号",
         modifier = modifier,
@@ -597,8 +642,6 @@ private fun AccountCinemaTopBar(
                     onClick = onBack,
                     modifier = Modifier.testTag("account_back"),
                     tint = titleColor,
-                    iconBackground = if (overHero) buttonBg else Color.Transparent,
-                    material = !overHero,
                 )
             }
         },
@@ -615,24 +658,22 @@ private fun AccountCinemaTopBar(
                 IconButton(
                     onClick = onRefresh,
                     enabled = !busy,
-                    backgroundColor = if (overHero) buttonBg else Color.Unspecified,
-                    material = !overHero,
                     modifier = Modifier.testTag("account_refresh"),
                 ) {
-                    if (busy) {
-                        CircularProgressIndicator(
-                            Modifier.size(16.dp), strokeWidth = 2.dp,
-                            colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = titleColor),
-                        )
-                    } else {
-                        Icon(COUIIcons.Refresh, "刷新账号数据", tint = titleColor)
-                    }
+                    AnimatedLoadingSwap(
+                        loading = busy,
+                        spinner = {
+                            CircularProgressIndicator(
+                                Modifier.size(16.dp), strokeWidth = 2.dp,
+                                colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = titleColor),
+                            )
+                        },
+                        content = { Icon(COUIIcons.Refresh, "刷新账号数据", tint = titleColor) },
+                    )
                 }
                 Box {
                     IconButton(
                         onClick = { menuOpen = true },
-                        backgroundColor = if (overHero) buttonBg else Color.Unspecified,
-                        material = !overHero,
                         modifier = Modifier.testTag("account_menu"),
                     ) {
                         Icon(COUIIcons.More, "账号操作", tint = titleColor)
@@ -663,6 +704,7 @@ private fun AccountCinemaTopBar(
                                     index = index,
                                     reserveIconSlot = true,
                                     onSelectedIndexChange = { selected ->
+                                        menuHaptics(AppHaptic.Tap)
                                         menuOpen = false
                                         if (selected == 0) onAccountSettings() else onLogout()
                                     },

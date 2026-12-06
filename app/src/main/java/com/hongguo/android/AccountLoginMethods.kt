@@ -1,5 +1,14 @@
 package com.hongguo.android
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import com.hongguo.android.ui.AnimatedLoadingSwap
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.rememberAppHaptics
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -134,15 +143,31 @@ internal fun AccountLoginMethods(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            val methodHaptics = rememberAppHaptics()
             LoginMethodPicker(method) { next ->
                 if (method != next) {
+                    methodHaptics(AppHaptic.Tap)
                     model.cancelLogin()
                     method = next
                 }
             }
-            when (method) {
-                LoginMethod.PHONE -> PhoneLoginForm(state, model, phoneDraft, onPhoneChange)
-                LoginMethod.QR -> QrLoginForm(state, model)
+            // 面板内内容切换：第十三轮曾与 ⋮ 菜单的主↔子列表切换对齐为淡化
+            // （fadeSpec）+ 主弹簧尺寸过渡；第十五轮按全 App「不透明优先」原则改
+            // 时序错开——旧表单先 90ms 淡完、新表单随后 160ms 淡入（AppMotion
+            // 互换档），任意时刻只有一层在变透明，不再两表单同像素叠化。尺寸
+            // 弹簧不变，两个表单本身不变。
+            AnimatedContent(
+                targetState = method,
+                transitionSpec = {
+                    fadeIn(AppMotion.swapEnterSpec()) togetherWith fadeOut(AppMotion.swapExitSpec()) using
+                        SizeTransform(clip = false) { _, _ -> AppMotion.springSpec() }
+                },
+                label = "loginMethodSwap",
+            ) { current ->
+                when (current) {
+                    LoginMethod.PHONE -> PhoneLoginForm(state, model, phoneDraft, onPhoneChange)
+                    LoginMethod.QR -> QrLoginForm(state, model)
+                }
             }
         }
     }
@@ -256,7 +281,17 @@ private fun ColumnScope.PhoneLoginForm(
             isError = phone.length == 11 && !valid,
             // COUI TextField 没有 prefix / supportingText 槽位：前缀用 leadingIcon
             // 画，错误提示放在字段下方单独一行。
-            leadingIcon = { Text("+86  ", color = COUITheme.colorScheme.labelSecondary, fontWeight = FontWeight.SemiBold) },
+            // 前缀槽给真实内边距（第十五轮）：原来是裸文本「+86  」紧贴字段
+            // 左缘，「+」正落在 14dp 圆角的弧线上，录屏里看着像被裁掉一截。
+            // 起始 10dp 让字形离开圆角，尾部 6dp 顶替原来的尾随空格。
+            leadingIcon = {
+                Text(
+                    "+86",
+                    color = COUITheme.colorScheme.labelSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 10.dp, end = 6.dp),
+                )
+            },
             singleLine = true,
             trailingIcon = if (phone.isEmpty() || state.busy) null else ({
                 IconButton(onClick = { onPhoneChange(TextFieldValue()) }, modifier = Modifier.testTag("account_phone_clear"), material = false) {
@@ -395,11 +430,17 @@ private fun QrLoginForm(state: AccountState, model: AccountViewModel) {
                             .alpha(if (state.qrRemainingSeconds > 0) 1f else .3f)
                             .testTag("account_qr_image"),
                     )
-                } else if (state.busy) {
-                    CircularProgressIndicator(
-                        size = 26.dp,
-                        strokeWidth = 2.dp,
-                        colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = COUITheme.colorScheme.primary),
+                } else {
+                    AnimatedLoadingSwap(
+                        loading = state.busy,
+                        spinner = {
+                            CircularProgressIndicator(
+                                size = 26.dp,
+                                strokeWidth = 2.dp,
+                                colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = COUITheme.colorScheme.primary),
+                            )
+                        },
+                        content = {},
                     )
                 }
             }
