@@ -26,12 +26,17 @@ internal fun CouiBackButton(
     description: String = "返回",
     iconBackground: Color = Color.Transparent,
     visible: Boolean = LocalPageActive.current,
+    // The COUI 17 top-bar button material (the IconButton default, and what the COUI
+    // example app's BackNavigationIcon runs with). Off by default here because most
+    // callers layer their own disc behind the arrow (e.g. the detail hero); bars that
+    // want the library treatment — the update page's — opt in.
+    material: Boolean = false,
 ) {
     if (!visible) {
         Spacer(Modifier.size(48.dp))
         return
     }
-    IconButton(onClick = onClick, modifier = modifier.size(48.dp), material = false) {
+    IconButton(onClick = onClick, modifier = modifier.size(48.dp), material = material) {
         Box(
             modifier = Modifier.size(36.dp).background(iconBackground, CircleShape),
             contentAlignment = Alignment.Center,

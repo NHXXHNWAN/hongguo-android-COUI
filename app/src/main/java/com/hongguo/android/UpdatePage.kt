@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,17 +56,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.hongguo.android.ui.coui.CouiBackButton
 import com.hongguo.android.ui.coui.couiVerticalScroll
+import com.hongguo.android.ui.coui.rememberMaterialBackdropProvider
+import com.hongguo.android.ui.coui.topBarGlow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +77,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -112,6 +113,8 @@ import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.DropdownImpl
+import io.github.suqi8.coui.kmp.basic.DropdownItem
 import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
@@ -120,23 +123,20 @@ import io.github.suqi8.coui.kmp.basic.ListPopupColumn
 import io.github.suqi8.coui.kmp.basic.PopupPositionProvider
 import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
 import io.github.suqi8.coui.kmp.basic.Scaffold
+import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
 import io.github.suqi8.coui.kmp.basic.SnackbarHost
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
-import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Switch
 import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.basic.glowScrollOffsetPx
-import io.github.suqi8.coui.kmp.basic.rememberTopAppBarState
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
-import io.github.suqi8.coui.kmp.blur.TopAppBarGlow
 import io.github.suqi8.coui.kmp.blur.ViewBlurStyle
 import io.github.suqi8.coui.kmp.blur.couiViewBlur
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
+import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.ExpandLess
 import io.github.suqi8.coui.kmp.icon.extended.More
-import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.overlay.OverlayListPopup
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.CouiHapticEffect
@@ -247,22 +247,26 @@ private fun UpdatePageContent(
     // animates between comes from this state or from BuildConfig, never from a constant.
     val target = state.update ?: readOnlyRelease?.takeIf { it.isNewerThan(BuildConfig.VERSION_CODE.toLong()) }
     val scroll = rememberScrollState()
-    // The toolbar glow is driven by a COUI scroll behavior, wired the way the COUI
-    // example app drives it (example/shared/src/commonMain/kotlin/ui/AppPage.kt,
-    // AppPageTopBar): a COUIScrollBehavior whose state tracks the content scrolling
-    // beneath the bar. This page's toolbar is pinned, so the state starts with
-    // heightOffsetLimit = 0 — the value SmallTopAppBar itself forces onto the shared
-    // behavior for a pinned bar — which means the behavior never consumes scroll to
-    // collapse a bar that is not there; it only reports the scrolled distance.
-    val scrollBehavior = COUIScrollBehavior(state = rememberTopAppBarState(initialHeightOffsetLimit = 0f))
-    val scrolled by remember(scroll) { derivedStateOf { scroll.value > 0 } }
-    var headerHeight by remember { mutableStateOf(0) }
+    // One COUIScrollBehavior, created the way the COUI example app creates it
+    // (example/shared/src/commonMain/kotlin/ui/AppPage.kt: AppPageScaffold makes a
+    // plain COUIScrollBehavior(), hands it to the bar and connects the scrolling
+    // content to it). SmallTopAppBar clamps the behavior's heightOffsetLimit to 0
+    // itself, so the pinned bar never collapses; the behavior only reports the
+    // distance scrolled beneath the bar, which is what the bar's glow reads.
+    val scrollBehavior = COUIScrollBehavior()
     var footerHeight by remember { mutableStateOf(0) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showRoutes by rememberSaveable { mutableStateOf(false) }
     val artwork = rememberPageBackdrop()
     val page = rememberPageBackdrop()
     val popupMaterial = rememberPopupMaterialBlur(page)
+    // The bar sits in the Scaffold's topBar slot, outside the recorded content, so
+    // its buttons get the page backdrop as their material backdrop — the same
+    // provision CouiScreenHost makes for its top bar.
+    val materialBackdrop = rememberMaterialBackdropProvider(page)
+    // The aurora artwork's Ken Burns drift, shared by the inset card's picture and
+    // the full-bleed layer it hands over to, so the two crops move as one.
+    val artworkDrift = rememberAuroraDriftModifier()
 
     // Presentation phases, sequenced the way the ColorOS page presents a found update:
     // 0 = State 1 (inset aurora card, checking / up-to-date), 1 = the morph inside the
@@ -301,15 +305,67 @@ private fun UpdatePageContent(
         showRoutes = false
     }
     BackHandler(enabled = active) { if (showMenu) closeMenu() else onDismiss() }
+    val barTint by animateColorAsState(
+        if (expanded) Color.White else colors.labelPrimary,
+        tween(420), label = "update bar tint",
+    )
+    // The chrome is the COUI example app's architecture, not a hand-rolled toolbar:
+    // a real SmallTopAppBar in the Scaffold's topBar slot (the variant AppPageTopBar
+    // uses for pinned pages), hosting TopAppBarGlow in its glow slot through the
+    // shared topBarGlow wiring. The Scaffold keeps its default containerColor
+    // (backgroundWithCard — the color the backdrop is cleared with and the glow's
+    // base), so the bar band and the page are one color in both themes; the earlier
+    // hand-rolled bar sat over a Scaffold painted `background` (pure white in the
+    // light scheme) while its glow painted backgroundWithCard (0xFFF0F1F2), which
+    // is the gray band the page showed at the top. State 2's bar floats over the
+    // night artwork, so its glow base and no-backdrop fallback are UpdateNight.
     Scaffold(
         modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("update_page"),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = colors.background,
+        topBar = {
+            CompositionLocalProvider(LocalMaterialBackdrop provides materialBackdrop) {
+                SmallTopAppBar(
+                    title = stringResource(R.string.update_title),
+                    color = if (page != null) Color.Transparent
+                        else if (expanded) UpdateNight else colors.backgroundWithCard,
+                    titleColor = barTint,
+                    glow = topBarGlow(
+                        scrollBehavior, page,
+                        baseColor = if (expanded) UpdateNight else colors.backgroundWithCard,
+                        dark = expanded || colors.isDark,
+                    ),
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        CouiBackButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.testTag("coui_back"),
+                            tint = barTint,
+                            description = stringResource(R.string.update_back),
+                            material = true,
+                        )
+                    },
+                    actions = {
+                        Box {
+                            IconButton(
+                                onClick = { if (showMenu) closeMenu() else showMenu = true },
+                                modifier = Modifier.testTag("update_more"),
+                            ) {
+                                Icon(COUIIcons.More, stringResource(R.string.update_more), Modifier.size(24.dp), tint = barTint)
+                            }
+                            CompositionLocalProvider(LocalPopupMaterialBlur provides popupMaterial) {
+                                UpdateMenu(state, model, showMenu, showRoutes, { showRoutes = true }, ::closeMenu)
+                            }
+                        }
+                    },
+                )
+            }
+        },
         snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
-    ) {
+    ) { innerPadding ->
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val headerSpace = with(density) { headerHeight.toDp() }.takeIf { it > 0.dp }
-                ?: (topInsets.asPaddingValues().calculateTopPadding() + 54.dp)
+            // The Scaffold's own measure of the bar band (status inset + bar height):
+            // the scrolling column starts below it, while the recorded backdrop and
+            // the full-bleed aurora still extend underneath the transparent bar.
+            val headerSpace = innerPadding.calculateTopPadding()
             val heroExpandedHeight = (maxHeight * .44f).coerceIn(250.dp, 430.dp)
             val heroHeight by animateDpAsState(
                 if (expanded) heroExpandedHeight else 300.dp,
@@ -346,6 +402,7 @@ private fun UpdatePageContent(
                             scaleX = settle
                             scaleY = settle
                         }
+                        .then(artworkDrift)
                         .then(if (artwork != null && expanded) Modifier.layerBackdrop(artwork) else Modifier),
                 )
                 Column(
@@ -356,7 +413,7 @@ private fun UpdatePageContent(
                         .padding(top = headerSpace, bottom = bottomSpace + 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    UpdateHeroCard(state, target, phase, expansion, heroHeight, heroInset, heroRadius, heroShift, model::checkForUpdates, model::downloadUpdate)
+                    UpdateHeroCard(state, target, phase, expansion, heroHeight, heroInset, heroRadius, heroShift, artworkDrift, model::checkForUpdates, model::downloadUpdate)
                     AnimatedVisibility(
                         visible = phase <= 1,
                         enter = fadeIn(tween(200)),
@@ -379,7 +436,7 @@ private fun UpdatePageContent(
                     Box(
                         Modifier.fillMaxWidth().padding(top = if (expanded) 4.dp else 26.dp)
                             .then(
-                                if (expanded) Modifier.background(colors.background, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                                if (expanded) Modifier.background(colors.backgroundWithCard, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                                 else Modifier,
                             )
                             .padding(top = if (expanded) 10.dp else 0.dp),
@@ -390,76 +447,6 @@ private fun UpdatePageContent(
                 }
             }
 
-            val barTint by animateColorAsState(
-                if (expanded) Color.White else colors.labelPrimary,
-                tween(420), label = "update bar tint",
-            )
-            val shade by animateFloatAsState(if (scrolled) 1f else 0f, label = "update toolbar")
-            // The toolbar wears the COUI progressive glow in both states, wired
-            // parameter-for-parameter after the COUI example app (suqi8/coui,
-            // example/shared/src/commonMain/kotlin/ui/AppPage.kt — AppPageTopBar,
-            // whose backdrop is utils/PageUtils.kt's rememberBlurBackdrop, the same
-            // drawRect(backgroundWithCard) recording this page's rememberPageBackdrop
-            // makes):
-            //   scrollOffsetPx = scrollBehavior.glowScrollOffsetPx() — the behavior's
-            //     own report, not the raw ScrollState value this page used before;
-            //   blurRadiusPx omitted — the library default, TopAppBarGlowDefaults
-            //     .BlurRadiusPx = 30 raw pixels (COUI 17's createGradientBlurEffect(30,
-            //     0, true, 3) token). Round 4 overrode it with 18.dp.toPx() (≈54 raw
-            //     px), which is not a value COUI uses anywhere;
-            //   baseColor = backgroundWithCard in State 1 (the sample's value, and the
-            //     color the backdrop itself is cleared with); State 2's bar floats
-            //     over the night artwork, so its sheet is UpdateNight — the KDoc's
-            //     "the same color as the app bar" applied to that state;
-            //   isDark follows the surface under the bar (the artwork is dark in both
-            //     themes once expanded).
-            // The glow's host Box spans exactly the pinned bar band (status-bar inset
-            // included, via the Row's insets padding), which is how SmallTopAppBar
-            // hosts the glow in the library. Without a backdrop (blur unavailable)
-            // the bar falls back to an animated shade in the state's own color.
-            Box(Modifier.fillMaxWidth()
-                .then(if (page == null) Modifier.background((if (expanded) UpdateNight else colors.backgroundWithCard).copy(alpha = .94f * shade)) else Modifier)
-                .onSizeChanged { headerHeight = it.height }) {
-                if (page != null) {
-                    TopAppBarGlow(
-                        backdrop = page,
-                        scrollOffsetPx = scrollBehavior.glowScrollOffsetPx(),
-                        isDark = expanded || colors.isDark,
-                        baseColor = if (expanded) UpdateNight else colors.backgroundWithCard,
-                        enabled = true,
-                    )
-                }
-                Row(
-                    modifier = Modifier.align(Alignment.Center).widthIn(max = UpdateWidth).fillMaxWidth()
-                        .windowInsetsPadding(topInsets.only(WindowInsetsSides.Top)).windowInsetsPadding(horizontalInsets)
-                        .heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CouiBackButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.testTag("coui_back"),
-                        tint = barTint,
-                        description = stringResource(R.string.update_back),
-                    )
-                    Text(
-                        stringResource(R.string.update_title), modifier = Modifier.weight(1f)
-                            .padding(horizontal = 7.dp).semantics { heading() },
-                        style = COUITheme.textStyles.bodyL.copy(fontSize = 20.sp),
-                        fontWeight = FontWeight.SemiBold, color = barTint,
-                    )
-                    Box {
-                        IconButton(
-                            onClick = { if (showMenu) closeMenu() else showMenu = true },
-                            modifier = Modifier.testTag("update_more").size(48.dp), material = false,
-                        ) {
-                            Icon(COUIIcons.More, stringResource(R.string.update_more), Modifier.size(24.dp), tint = barTint)
-                        }
-                        CompositionLocalProvider(LocalPopupMaterialBlur provides popupMaterial) {
-                            UpdateMenu(state, model, showMenu, showRoutes, { showRoutes = true }, ::closeMenu)
-                        }
-                    }
-                }
-            }
             AnimatedVisibility(
                 visible = showFooter,
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -496,6 +483,7 @@ private fun UpdateHeroCard(
     inset: Dp,
     radius: Dp,
     shift: Dp,
+    artworkDrift: Modifier,
     onCheck: () -> Unit,
     onDownload: () -> Unit,
 ) {
@@ -551,33 +539,14 @@ private fun UpdateHeroCard(
                 },
         ) {
             // The card's own artwork hands over to the full-bleed layer as the expansion
-            // completes, so the hero zone ends up showing one continuous crop.
+            // completes, so the hero zone ends up showing one continuous crop. Both
+            // crops carry the same Ken Burns drift (artworkDrift), so the handover
+            // never jumps.
             Image(
                 painterResource(R.drawable.update_aurora), contentDescription = null,
                 contentScale = ContentScale.FillBounds,
-                modifier = Modifier.fillMaxSize().alpha(1f - expansion),
+                modifier = Modifier.fillMaxSize().alpha(1f - expansion).then(artworkDrift),
             )
-            // The artwork is not a still: two aurora hues drift across it on slow
-            // loops, so the light in the card is never quite at rest.
-            UpdateAuroraDrift(Modifier.fillMaxSize().alpha(1f - expansion))
-            // The press bloom: a warm swell of light that grows out of the artwork
-            // while the finger is down and settles back as it lifts — the second
-            // half of the press response, paired with the card's spring scale.
-            if (pressBloom > 0f) {
-                Box(
-                    Modifier.fillMaxSize().alpha((1f - expansion) * pressBloom)
-                        .graphicsLayer {
-                            val swell = 1f + .18f * pressBloom
-                            scaleX = swell
-                            scaleY = swell
-                        }
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, UpdateDigitWarm.copy(alpha = .30f), Color.Transparent),
-                            ),
-                        ),
-                )
-            }
             // One artwork, two treatments: the installed version's warm wash crossfades
             // into the found release's deeper night treatment during the in-card morph.
             Box(
@@ -591,6 +560,28 @@ private fun UpdateHeroCard(
                 Modifier.fillMaxSize().alpha(1f - expansion).background(
                     Brush.verticalGradient(
                         listOf(Color.Transparent, UpdateNight.copy(alpha = .34f * treatment)),
+                    ),
+                ),
+            )
+            // The flowing light rides ABOVE the treatment washes: at rest in State 1
+            // the washes are the morph's endpoints (the night wash is fully off, the
+            // warm wash only tints the top), and the drift must read as moving light
+            // over the picture, never as a tint buried under them.
+            UpdateAuroraDrift(Modifier.fillMaxSize().alpha(1f - expansion))
+            // The press bloom: a warm swell of light that grows out of the artwork
+            // while the finger is down and settles back as it lifts — the second
+            // half of the press response, paired with the card's spring scale. The
+            // bloom value is read only inside the graphicsLayer block (layer phase),
+            // so the press animation never recomposes the card.
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    alpha = (1f - expansion) * pressBloom
+                    val swell = 1f + .18f * pressBloom
+                    scaleX = swell
+                    scaleY = swell
+                }.background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, UpdateDigitWarm.copy(alpha = .30f), Color.Transparent),
                     ),
                 ),
             )
@@ -631,54 +622,98 @@ private fun UpdateHeroCard(
 }
 
 /**
- * The slow life of the State 1 artwork: two soft aurora hues (a warm amber and a
- * violet) drift diagonally across the card on independent, seconds-long loops —
- * an 11 s sweep and a 7.3 s breathing of the hues' strength — so the light in the
- * picture is never quite still. The amplitudes stay small; the layer is artwork,
- * not chrome (its hues are artwork colors in the UpdateNight family, not UI
- * tokens), and callers fade it out with the rest of the card's layers as the
- * expansion hands over to the full-bleed aurora.
+ * The Ken Burns drift of the aurora artwork itself: the picture slowly scales and
+ * wanders, so the light in it visibly moves even before any overlay is considered.
+ * A 14 s reverse loop scales 1.05 → 1.13 (never below 1.05, so the crop always
+ * overscans the frame by at least 2.5% per side) while a 19 s reverse loop walks
+ * the translation ±1.5% of the width / ±1% of the height — inside the overscan,
+ * so no edge ever shows. Both values are read only inside the graphicsLayer
+ * block (layer phase): the infinite transition invalidates the layer's draw,
+ * never the composition of the scrolling column around it.
+ */
+@Composable
+private fun rememberAuroraDriftModifier(): Modifier {
+    val transition = rememberInfiniteTransition(label = "update aurora ken burns")
+    val scale = transition.animateFloat(
+        initialValue = 1.05f, targetValue = 1.13f,
+        animationSpec = infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "update aurora ken burns scale",
+    )
+    val drift = transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(19_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "update aurora ken burns drift",
+    )
+    return Modifier.graphicsLayer {
+        val s = scale.value
+        scaleX = s
+        scaleY = s
+        translationX = (drift.value - .5f) * size.width * .03f
+        translationY = (drift.value - .5f) * size.height * .02f
+    }
+}
+
+/**
+ * The flowing light over the State 1 artwork: two aurora hues (a warm amber and
+ * a violet) drift diagonally across the card on independent, seconds-long loops —
+ * an 11 s sweep and a 7.3 s breathing of the hues' strength. Their peak alphas
+ * (0.30 / 0.26, breathed between 55% and 100%) are strong enough to read as
+ * moving light over the saturated picture, not as a static tint — the round-5
+ * peaks (0.13 / 0.11) were imperceptible on a real device. The animated values
+ * are read only in the draw phase (drawWithContent), so the loops cost no
+ * recomposition of the page. The layer is artwork, not chrome (its hues are
+ * artwork colors in the UpdateNight family, not UI tokens), and callers fade it
+ * out with the rest of the card's layers as the expansion hands over to the
+ * full-bleed aurora.
  */
 @Composable
 private fun UpdateAuroraDrift(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "update aurora drift")
-    val sweep by transition.animateFloat(
+    val sweep = transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(11_000, easing = LinearEasing), RepeatMode.Reverse),
         label = "update aurora sweep",
     )
-    val breathe by transition.animateFloat(
+    val breathe = transition.animateFloat(
         initialValue = .55f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(7_300, easing = LinearEasing), RepeatMode.Reverse),
         label = "update aurora breathe",
     )
     Box(
-        modifier.background(
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    Color(0xFFFF8A3D).copy(alpha = .13f * breathe),
-                    Color(0xFF8A6CFF).copy(alpha = .11f * breathe),
-                    Color.Transparent,
+        modifier.drawWithContent {
+            drawContent()
+            val s = sweep.value
+            val b = breathe.value
+            drawRect(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color(0xFFFF8A3D).copy(alpha = .30f * b),
+                        Color(0xFF8A6CFF).copy(alpha = .26f * b),
+                        Color.Transparent,
+                    ),
+                    start = Offset(-320f + 560f * s, -80f),
+                    end = Offset(240f + 560f * s, 420f),
                 ),
-                start = Offset(-320f + 560f * sweep, -80f),
-                end = Offset(240f + 560f * sweep, 420f),
-            ),
-        ),
+            )
+        },
     )
 }
 
 /**
  * The glass pill inside the hero card: checking, found, up-to-date — the State 1
  * status, and the page's single source of it (no second status line exists under
- * the card). The pill is its own component, not a label riding on the card: it
- * carries its own tap target — its own interaction source, a spring press scale
- * and a COUI haptic tick, the same press language as the card itself — and its
- * clickable consumes the tap, so a press on the pill never falls through to the
- * card's tap-to-check underneath. [onAction] is the primary action for the state
- * the pill displays (the caller maps: found → download, resting states → check),
- * or null while a check is running or the morph has started, when the pill is
- * inert and shows no press response at all.
+ * the card). The pill is COUI's own Button — the component the COUI example app
+ * reaches for over artwork (AboutPage's hero action is a COUI text button with
+ * the transparent factory) — given a translucent white container through the
+ * primary color factory so it reads as glass on the aurora, with the library's
+ * press scale and material layer live. It is its own tap target, separate from
+ * the card underneath: the Button's click consumes the tap, so a press on the
+ * pill never falls through to the card's tap-to-check. [onAction] is the primary
+ * action for the state the pill displays (the caller maps: found → download,
+ * resting states → check), or null while a check is running or the morph has
+ * started, when the pill is disabled — with the disabled colors set to the same
+ * glass white, so the inert pill looks exactly like the live one.
  */
 @Composable
 private fun UpdateStatusPill(state: UpdateUiState, hasTarget: Boolean, onAction: (() -> Unit)?) {
@@ -690,46 +725,40 @@ private fun UpdateStatusPill(state: UpdateUiState, hasTarget: Boolean, onAction:
         else -> stringResource(R.string.update_not_checked)
     }
     val haptic = rememberCouiHaptic()
-    val pressSource = remember { MutableInteractionSource() }
-    val pressed by pressSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        if (pressed) .96f else 1f,
-        spring(dampingRatio = .72f, stiffness = Spring.StiffnessMediumLow), label = "update pill press scale",
-    )
-    Row(
-        Modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-            .clip(CircleShape).background(Color.White.copy(alpha = .16f))
-            .border(1.dp, Color.White.copy(alpha = .28f), CircleShape)
-            .then(
-                if (onAction != null) {
-                    Modifier.clickable(
-                        interactionSource = pressSource,
-                        indication = null,
-                        role = Role.Button,
-                    ) {
-                        haptic(CouiHapticEffect.Switch)
-                        onAction()
-                    }
-                } else {
-                    Modifier
-                },
-            )
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    val glass = Color.White.copy(alpha = .16f)
+    Button(
+        onClick = {
+            haptic(CouiHapticEffect.Switch)
+            onAction?.invoke()
+        },
+        enabled = onAction != null,
+        minWidth = 0.dp,
+        minHeight = 32.dp,
+        cornerRadius = 16.dp,
+        colors = ButtonDefaults.buttonColorsPrimary(
+            color = glass, contentColor = Color.White,
+            disabledColor = glass, disabledContentColor = Color.White,
+        ),
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+        modifier = Modifier.border(1.dp, Color.White.copy(alpha = .28f), RoundedCornerShape(16.dp)),
     ) {
-        if (state.checking) {
-            CircularProgressIndicator(
-                size = 13.dp, strokeWidth = 2.dp,
-                colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = Color.White),
-            )
-        }
-        AnimatedContent(
-            targetState = text,
-            transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) },
-            label = "update pill text",
-        ) { value ->
-            Text(value, color = Color.White, style = COUITheme.textStyles.bodyS, fontWeight = FontWeight.Medium)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            if (state.checking) {
+                CircularProgressIndicator(
+                    size = 13.dp, strokeWidth = 2.dp,
+                    colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = Color.White),
+                )
+            }
+            AnimatedContent(
+                targetState = text,
+                transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) },
+                label = "update pill text",
+            ) { value ->
+                Text(value, color = Color.White, style = COUITheme.textStyles.bodyS, fontWeight = FontWeight.Medium)
+            }
         }
     }
 }
@@ -946,7 +975,7 @@ private fun UpdateNoteSection(section: ReleaseNoteSection, initiallyExpanded: Bo
                 )
                 IconButton(
                     onClick = { expanded = !expanded }, modifier = Modifier.size(40.dp)
-                        .semantics { stateDescription = notesState }, material = false,
+                        .semantics { stateDescription = notesState },
                 ) {
                     Box(Modifier.size(34.dp).background(Color.White.copy(alpha = .08f), CircleShape), contentAlignment = Alignment.Center) {
                         UpdateChevron(if (expanded) stringResource(R.string.update_collapse_notes) else stringResource(R.string.update_expand_notes), expanded)
@@ -997,41 +1026,69 @@ private fun UpdateMenu(
         popupModifier = Modifier.widthIn(max = 260.dp), minWidth = 176.dp, renderInRootScaffold = false,
     ) {
         ListPopupColumn {
+            // The rows are the popup's own row component — DropdownImpl, the row
+            // the COUI example app builds its ListPopupColumn menus from
+            // (demo/menus/ListPopupDemo.kt, ListPopupRows) — not a hand-rolled
+            // Surface row. DropdownImpl takes no modifier, so each row's test tag
+            // rides on a wrapping Box with the row's exact bounds.
             if (routes) {
-                Column(Modifier.selectableGroup()) {
-                    UpdateSource.entries.forEach { source ->
-                        val selected = state.source == source
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .selectable(selected, enabled = !state.downloading, role = Role.RadioButton) {
-                                    model.selectSource(source)
-                                    onClose()
-                                }.testTag("update_source_${source.name.lowercase(Locale.ROOT)}")
-                                .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(source.label, Modifier.weight(1f), style = COUITheme.textStyles.bodyS)
-                            if (selected) Icon(COUIIcons.Ok, null, Modifier.size(18.dp), tint = COUITheme.colorScheme.primary)
-                        }
+                val entries = UpdateSource.entries
+                entries.forEachIndexed { index, source ->
+                    Box(Modifier.testTag("update_source_${source.name.lowercase(Locale.ROOT)}")) {
+                        DropdownImpl(
+                            item = DropdownItem(text = source.label),
+                            optionSize = entries.size,
+                            isSelected = state.source == source,
+                            index = index,
+                            enabled = !state.downloading,
+                            onSelectedIndexChange = {
+                                model.selectSource(source)
+                                onClose()
+                            },
+                        )
                     }
                 }
             } else {
-                if (!state.downloading) {
-                    UpdateMenuItem(stringResource(R.string.update_routes), "update_route_toggle", onOpenRoutes)
-                    if (!state.checking) UpdateMenuItem(stringResource(R.string.update_check), "update_check_again") {
-                        onClose()
-                        model.checkForUpdates()
-                    }
-                    if (!state.checking && state.update != null && state.downloadedFile == null) {
-                        UpdateMenuItem(stringResource(R.string.update_background), "update_download_background") {
-                            onClose()
-                            model.downloadUpdateInBackground()
+                val menuActions = buildList {
+                    if (!state.downloading) {
+                        add(Triple(stringResource(R.string.update_routes), "update_route_toggle") { onOpenRoutes() })
+                        if (!state.checking) {
+                            add(Triple(stringResource(R.string.update_check), "update_check_again") {
+                                onClose()
+                                model.checkForUpdates()
+                            })
                         }
+                        if (!state.checking && state.update != null && state.downloadedFile == null) {
+                            add(Triple(stringResource(R.string.update_background), "update_download_background") {
+                                onClose()
+                                model.downloadUpdateInBackground()
+                            })
+                        }
+                    } else {
+                        add(Triple(stringResource(R.string.update_background), "update_menu_background") {
+                            onClose()
+                            model.minimizeToBackground()
+                        })
+                        add(Triple(stringResource(R.string.update_cancel), "update_menu_cancel") {
+                            onClose()
+                            model.cancelDownload()
+                        })
                     }
-                } else {
-                    UpdateMenuItem(stringResource(R.string.update_background), "update_menu_background") { onClose(); model.minimizeToBackground() }
-                    UpdateMenuItem(stringResource(R.string.update_cancel), "update_menu_cancel") { onClose(); model.cancelDownload() }
                 }
+                menuActions.forEachIndexed { index, (label, tag, action) ->
+                    Box(Modifier.testTag(tag)) {
+                        DropdownImpl(
+                            text = label,
+                            optionSize = menuActions.size,
+                            isSelected = false,
+                            index = index,
+                            onSelectedIndexChange = { action() },
+                        )
+                    }
+                }
+                // The automatic-checks row is a layout row, not a menu action:
+                // DropdownItem has no trailing-control slot, and the control it
+                // carries is COUI's own Switch.
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -1040,15 +1097,6 @@ private fun UpdateMenu(
                     Switch(state.automaticChecksEnabled, model::setAutomaticChecksEnabled, Modifier.testTag("settings_auto_update"))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun UpdateMenuItem(label: String, tag: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = Color.Transparent, modifier = Modifier.fillMaxWidth().testTag(tag)) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-            Text(label, style = COUITheme.textStyles.bodyS)
         }
     }
 }
