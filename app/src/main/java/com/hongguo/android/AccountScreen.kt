@@ -99,7 +99,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -582,7 +581,9 @@ private fun AccountCinemaTopBar(
     // topBarGlow wiring, driven by the page's COUIScrollBehavior; over the cinema
     // hero the bar keeps its animated solid primary and no glow, as before. The
     // circle buttons are COUI IconButtons carrying the same animated fill as
-    // their backgroundColor, under the library's own material panel.
+    // their backgroundColor, with the material panel off (material = false): the
+    // disc is the deliberate fill alone, not the fill plus a panel layer whose
+    // filters blow out on flat surfaces (the update page's round-6 blobs).
     SmallTopAppBar(
         title = if (startup) stringResource(R.string.startup_login_title) else "我的账号",
         modifier = modifier,
@@ -614,6 +615,7 @@ private fun AccountCinemaTopBar(
                     onClick = onRefresh,
                     enabled = !busy,
                     backgroundColor = buttonBg,
+                    material = false,
                     modifier = Modifier.testTag("account_refresh"),
                 ) {
                     if (busy) {
@@ -629,6 +631,7 @@ private fun AccountCinemaTopBar(
                     IconButton(
                         onClick = { menuOpen = true },
                         backgroundColor = buttonBg,
+                        material = false,
                         modifier = Modifier.testTag("account_menu"),
                     ) {
                         Icon(COUIIcons.More, "账号操作", modifier = Modifier.size(18.dp), tint = titleColor)
