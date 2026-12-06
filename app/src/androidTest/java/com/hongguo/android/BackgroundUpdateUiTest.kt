@@ -91,10 +91,13 @@ class BackgroundUpdateUiTest {
         compose.onNodeWithTag("update_notes").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("update_download").assertIsDisplayed()
         compose.onNodeWithTag("update_more").performClick()
-        compose.onNodeWithTag("update_download_background").assertIsDisplayed()
+        // The menu's 后台下载 row is a DropdownImpl: no test tag (see menuRow),
+        // and it is clicked with real touch input like a finger would.
+        val backgroundRow = compose.menuRow(compose.activity.getString(R.string.update_background))
+        backgroundRow.assertIsDisplayed()
 
         // Silent download leaves the page immediately while the transfer keeps running.
-        compose.onNodeWithTag("update_download_background").performClick()
+        backgroundRow.touchClick()
         compose.waitUntil(5_000) { !model.state.value.visible && model.state.value.downloading }
         assertTrue(model.state.value.backgroundDownloading)
         compose.onNodeWithTag("update_page").assertDoesNotExist()

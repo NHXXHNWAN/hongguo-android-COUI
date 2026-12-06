@@ -1223,62 +1223,72 @@ private fun UpdateMenu(
             // The rows are the popup's own row component — DropdownImpl, the row
             // the COUI example app builds its ListPopupColumn menus from
             // (demo/menus/ListPopupDemo.kt, ListPopupRows) — not a hand-rolled
-            // Surface row. DropdownImpl takes no modifier, so each row's test tag
-            // rides on a wrapping Box with the row's exact bounds.
+            // Surface row. Each DropdownImpl MUST stay a direct child of
+            // ListPopupColumn: the column is a custom Layout whose measure
+            // policy reads each direct child's PopupListItemParentData (the
+            // parent data Modifier.popupListItem attaches inside DropdownImpl)
+            // to build the gesture host's selectable-row table, and the
+            // column's single pointer handler is the only path from a physical
+            // tap to a row's onClick (the row's own semantics onClick serves
+            // accessibility actions only). Any wrapper in between — this code
+            // used to wrap every row in a Box carrying its test tag — leaves
+            // the direct child's parent data null, so the row is registered as
+            // a neutral band: it renders, but gets no press mask and taps on it
+            // select nothing. That is the round-11 device bug: the text rows
+            // were dead to touch while the switch row below, which carries its
+            // own toggleable, kept working. DropdownImpl takes no modifier, so
+            // the rows carry no test tags; tests address them by text + the
+            // RadioButton role and click them with real touch input.
             if (routes) {
                 val entries = UpdateSource.entries
                 entries.forEachIndexed { index, source ->
-                    Box(Modifier.testTag("update_source_${source.name.lowercase(Locale.ROOT)}")) {
-                        DropdownImpl(
-                            item = DropdownItem(text = source.label),
-                            optionSize = entries.size,
-                            isSelected = state.source == source,
-                            index = index,
-                            enabled = !state.downloading,
-                            onSelectedIndexChange = {
-                                model.selectSource(source)
-                                onClose()
-                            },
-                        )
-                    }
+                    DropdownImpl(
+                        item = DropdownItem(text = source.label),
+                        optionSize = entries.size,
+                        isSelected = state.source == source,
+                        index = index,
+                        enabled = !state.downloading,
+                        onSelectedIndexChange = {
+                            model.selectSource(source)
+                            onClose()
+                        },
+                    )
                 }
             } else {
                 val menuActions = buildList {
                     if (!state.downloading) {
-                        add(Triple(stringResource(R.string.update_routes), "update_route_toggle") { onOpenRoutes() })
+                        add(stringResource(R.string.update_routes) to { onOpenRoutes() })
                         if (!state.checking) {
-                            add(Triple(stringResource(R.string.update_check), "update_check_again") {
+                            add(stringResource(R.string.update_check) to {
                                 onClose()
                                 model.checkForUpdates()
                             })
                         }
                         if (!state.checking && state.update != null && state.downloadedFile == null) {
-                            add(Triple(stringResource(R.string.update_background), "update_download_background") {
+                            add(stringResource(R.string.update_background) to {
                                 onClose()
                                 model.downloadUpdateInBackground()
                             })
                         }
                     } else {
-                        add(Triple(stringResource(R.string.update_background), "update_menu_background") {
+                        add(stringResource(R.string.update_background) to {
                             onClose()
                             model.minimizeToBackground()
                         })
-                        add(Triple(stringResource(R.string.update_cancel), "update_menu_cancel") {
+                        add(stringResource(R.string.update_cancel) to {
                             onClose()
                             model.cancelDownload()
                         })
                     }
                 }
-                menuActions.forEachIndexed { index, (label, tag, action) ->
-                    Box(Modifier.testTag(tag)) {
-                        DropdownImpl(
-                            text = label,
-                            optionSize = menuActions.size,
-                            isSelected = false,
-                            index = index,
-                            onSelectedIndexChange = { action() },
-                        )
-                    }
+                menuActions.forEachIndexed { index, (label, action) ->
+                    DropdownImpl(
+                        text = label,
+                        optionSize = menuActions.size,
+                        isSelected = false,
+                        index = index,
+                        onSelectedIndexChange = { action() },
+                    )
                 }
                 // The automatic-checks row is a layout row, not a menu action:
                 // DropdownItem has no trailing-control slot, and the control it
