@@ -156,11 +156,11 @@ internal fun <T : Any> PlaybackOptionPicker(
             val isSelected = current == option
             val optionLabel = label(option)
             val optionId = option.toString().ifEmpty { "auto" }
-            // 选中态过渡（第十三轮）：字色走 AppMotion.fadeSpec 补间，不再瞬变；
+            // 选中态过渡（第十三轮）：字色走 AppMotion.colorSpec 补间，不再瞬变；
             // 字重仍按选中即时切换（字重不可补间，目标值与此前一致）。
             val optionColor by animateColorAsState(
                 targetValue = if (isSelected) COUITheme.colorScheme.primaryText else COUITheme.colorScheme.labelOnColor,
-                animationSpec = AppMotion.fadeSpec(), label = "playbackOptionColor",
+                animationSpec = AppMotion.colorSpec(), label = "playbackOptionColor",
             )
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tag}_$optionId")
                 .semantics { selected = isSelected; contentDescription = "$optionLabel$optionName" }

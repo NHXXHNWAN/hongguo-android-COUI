@@ -184,11 +184,11 @@ private fun DanmakuChoiceStrip(
                     .background(COUITheme.colorScheme.labelOnColor.copy(alpha = .16f)))
             }
             val active = index == selected
-            // 选中态过渡（第十三轮）：底色与字色走 AppMotion.fadeSpec 补间，不再瞬变；
+            // 选中态过渡（第十三轮）：底色与字色走 AppMotion.colorSpec 补间，不再瞬变；
             // 目标色与此前完全一致，只是换法变了。
             val segmentColor by animateColorAsState(
                 targetValue = if (active) COUITheme.colorScheme.primary.copy(alpha = .92f) else Color.Transparent,
-                animationSpec = AppMotion.fadeSpec(), label = "danmakuChoiceSegment",
+                animationSpec = AppMotion.colorSpec(), label = "danmakuChoiceSegment",
             )
             val segmentTextColor by animateColorAsState(
                 targetValue = when {
@@ -196,7 +196,7 @@ private fun DanmakuChoiceStrip(
                     enabled -> COUITheme.colorScheme.labelOnColor.copy(alpha = .72f)
                     else -> COUITheme.colorScheme.labelOnColor.copy(alpha = .32f)
                 },
-                animationSpec = AppMotion.fadeSpec(), label = "danmakuChoiceText",
+                animationSpec = AppMotion.colorSpec(), label = "danmakuChoiceText",
             )
             Box(Modifier.weight(1f).fillMaxHeight().testTag("player_danmaku_choice_${label}_$index")
                 .background(segmentColor)

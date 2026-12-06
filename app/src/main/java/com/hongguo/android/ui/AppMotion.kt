@@ -1,5 +1,6 @@
 package com.hongguo.android.ui
 
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -7,6 +8,7 @@ import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -57,6 +59,13 @@ object AppMotion {
     val FadeEasing = FastOutSlowInEasing
 
     fun fadeSpec(): TweenSpec<Float> = tween(durationMillis = FadeMillis, easing = FadeEasing)
+
+    /**
+     * 颜色版的淡化档：与 [fadeSpec] 同 millis、同 easing，只是类型换成 Color
+     * （animateColorAsState 需要 AnimationSpec<Color>，不能拿 Float 的 TweenSpec 顶）。
+     * 选中态底色/字色这类颜色补间从这里取，视觉与不透明度淡化严格同档。
+     */
+    fun colorSpec(): AnimationSpec<Color> = tween(durationMillis = FadeMillis, easing = FadeEasing)
 
     // ---- 启动路由（加载 → 首启登录 → 首页）----
 
