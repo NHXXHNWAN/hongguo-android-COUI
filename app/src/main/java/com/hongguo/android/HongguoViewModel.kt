@@ -1261,7 +1261,9 @@ class HongguoViewModel(application: Application) : AndroidViewModel(application)
             editor.putString("$key.episode", episodeId).putInt("$key.index", entry.episodeIndex)
         }
         editor.apply()
-        playback.store.updatePosition(entry.card, episodeId, entry.episodeIndex, position, completed)
+        // force saves (pause / switch / end / release) keep synchronous persistence; the periodic
+        // 2 s tick goes through the store's deferred IO writer instead of encoding on this thread.
+        playback.store.updatePosition(entry.card, episodeId, entry.episodeIndex, position, completed, immediatePersist = force)
         if (!completed || playback.durationMs > 0) accounts.reportProgress(
             entry.copy(positionMs = position, completed = completed, updatedAt = System.currentTimeMillis()),
             playback.durationMs, force, playback.owner)

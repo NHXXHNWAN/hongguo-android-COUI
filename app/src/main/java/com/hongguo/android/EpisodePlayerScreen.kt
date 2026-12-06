@@ -559,7 +559,7 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
                 val y = if (pagerHeightPx > 0) (offsetPages * pagerHeightPx).roundToInt() else 0
                 IntOffset(0, y)
             }) {
-                VideoSurface(playback, Modifier.fillMaxSize(), keepContentOnReset = true)
+                VideoSurface(playback.ui, Modifier.fillMaxSize(), keepContentOnReset = true)
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = pictureCover.value }.background(Color.Black))
             }
         }
@@ -587,7 +587,9 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
                             val bandHeight = available * DanmakuPrefs.coverageFraction(state.danmaku.coverage)
                             if (bandHeight > 0.dp) {
                                 DanmakuOverlay(seriesId = detail.id, episodeId = selectedEpisodeId,
-                                    durationMs = playback.durationMs, player = playback.player, settings = state.danmaku,
+                                    // Duration comes from the low-frequency ui snapshot, not the
+                                    // ticking progress state, so the pager page does not recompose per tick.
+                                    durationMs = playback.ui.durationMs, player = playback.player, settings = state.danmaku,
                                     bandHeightPx = with(density) { bandHeight.toPx() },
                                     modifier = Modifier.fillMaxWidth().height(bandHeight + slack)
                                         .align(Alignment.TopCenter).offset(y = top).clipToBounds())
@@ -776,89 +778,27 @@ private fun EpisodePager(state: HongguoUiState, model: HongguoViewModel, detail:
                     }
                 }
             }
-            val duration = playback.durationMs
-            // 播放位置平滑（第十三轮）：positionMs 由播放器轮询跳格更新，进度条与时间
-            // 文本共用同一份 AppMotion.progressSpec 补间值，两者始终对得上；拖动时
-            // seekFraction 非空、直接跟手，补间被完全绕开（红线）。
-            val smoothPositionMs by animateFloatAsState(
-                targetValue = playback.positionMs.toFloat(),
-                animationSpec = AppMotion.progressSpec(),
-                label = "playerPositionSmooth",
+            PlayerTransportControls(
+                playback = playback,
+                landscape = landscape,
+                compactControls = compactControls,
+                seekFraction = seekFraction,
+                onSeekingChange = { seeking = it },
+                onSeekFractionChange = { seekFraction = it },
+                activeVideo = activeVideo,
+                model = model,
+                playbackError = state.playbackError,
+                playbackSpeed = state.playbackSpeed,
+                danmakuEnabled = state.danmaku.enabled,
+                togglePlayback = togglePlayback,
+                nextEnabled = selected + 1 < detail.episodes.size,
+                onNextEpisode = { model.playEpisode(selected + 1) },
+                qualityButton = qualityButton,
+                onSpeedClick = { showSpeed = !showSpeed; if (showSpeed) showQuality = false },
+                onSpeedAnchor = { speedAnchor = it },
+                onDanmakuSettings = { showDanmaku = true },
+                onExitFullScreen = { activity?.requestPlayerFullScreen(false) },
             )
-            val fraction = seekFraction ?: if (duration > 0) (smoothPositionMs / duration).coerceIn(0f, 1f) else 0f
-            val displayedPosition = seekFraction?.let { (duration * it).toLong() }
-                ?: smoothPositionMs.roundToLong().coerceIn(0, duration.coerceAtLeast(0))
-            val bufferedFraction = if (duration > 0) (playback.bufferedPositionMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
-            val seekBar: @Composable (Modifier) -> Unit = { barModifier -> PlayerSeekBar(value = fraction, bufferedFraction = bufferedFraction,
-                onValueChange = { seeking = true; seekFraction = it },
-                onValueChangeFinished = {
-                    val video = activeVideo
-                    if (video != null && duration > 0) {
-                        val target = ((seekFraction ?: fraction) * duration).toLong().coerceIn(0, duration)
-                        playback.player?.seekTo(target)
-                        model.savePosition(video.episodeId, target, video.requestId, duration)
-                    }
-                    seeking = false; seekFraction = null
-                }, enabled = duration > 0 && activeVideo != null && state.playbackError == null,
-                modifier = barModifier.testTag("player_seek").semantics { contentDescription = "播放进度" }) }
-            val durationLabel = if (duration > 0) playerTime(duration) else "--:--"
-            // Full screen, as on iOS: elapsed time and length either side of the bar, the buttons right under it.
-            if (landscape) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(playerTime(displayedPosition),
-                    style = COUITheme.textStyles.bodyXS,
-                    modifier = Modifier.widthIn(min = 40.dp).testTag("player_time"),
-                    color = COUITheme.colorScheme.labelOnColor.copy(alpha = .9f),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1
-                )
-                seekBar(Modifier.weight(1f).padding(horizontal = 10.dp))
-                Text(durationLabel,
-                    style = COUITheme.textStyles.bodyXS,
-                    modifier = Modifier.widthIn(min = 40.dp),
-                    color = COUITheme.colorScheme.labelOnColor.copy(alpha = .62f),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1
-                )
-            } else seekBar(Modifier)
-            Row(Modifier.fillMaxWidth().then(if (landscape) Modifier.offset(y = (-4).dp) else Modifier),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (landscape) {
-                    IconButton(onClick = togglePlayback, enabled = activeVideo != null && playback.player != null, modifier = Modifier.testTag("player_play_pause")
-                        .semantics { contentDescription = if (playback.playWhenReady && !playback.ended) "暂停" else "播放" }) {
-                        AnimatedIconSwap(playback.playWhenReady && !playback.ended) { playing ->
-                            Icon(if (playing) COUIIcons.Pause else COUIIcons.Play, null,
-                                tint = COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(24.dp))
-                        }
-                    }
-                    IconButton(onClick = { model.playEpisode(selected + 1) }, enabled = selected + 1 < detail.episodes.size,
-                        modifier = Modifier.testTag("player_next").semantics { contentDescription = "下一集" }) {
-                        Icon(COUIIcons.ChevronForward, null, tint = COUITheme.colorScheme.labelOnColor.copy(alpha = if (selected + 1 < detail.episodes.size) 1f else .35f),
-                            modifier = Modifier.size(22.dp))
-                    }
-                } else Text("${playerTime(displayedPosition)} / $durationLabel",
-                    style = COUITheme.textStyles.bodyXS,
-                    modifier = Modifier.weight(1f).padding(end = 4.dp).testTag("player_time"),
-                    color = COUITheme.colorScheme.labelOnColor.copy(alpha = .9f),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (landscape) Spacer(Modifier.weight(1f))
-                DanmakuControl(enabled = state.danmaku.enabled, onToggle = { model.setDanmakuEnabled(!state.danmaku.enabled) },
-                    onSettings = { showDanmaku = true })
-                if (landscape) qualityButton()
-                PlayerTextButton(onClick = { showSpeed = !showSpeed; if (showSpeed) showQuality = false }, modifier = Modifier.testTag("player_speed")
-                    .onGloballyPositioned { speedAnchor = it.boundsInRoot() }
-                    .semantics { contentDescription = "播放速度，当前${playbackSpeedLabel(state.playbackSpeed)}" }) {
-                    val speed = playbackSpeedLabel(state.playbackSpeed)
-                    Text(if (compactControls) speed else "倍速 $speed",
-                        style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.Medium),
-                        color = COUITheme.colorScheme.labelOnColor, maxLines = 1,
-                    )
-                }
-                if (landscape) IconButton(onClick = { activity?.requestPlayerFullScreen(false) },
-                    modifier = Modifier.testTag("player_exit_full_screen").semantics { contentDescription = "退出全屏" }) {
-                    Icon(COUIIcons.ZoomOut, null, tint = COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(22.dp))
-                }
-            }
         }
         }
 
@@ -1246,4 +1186,117 @@ internal fun preparationLabel(stage: String): String = when {
     stage.contains("remux", true) || stage.contains("strip", true) || stage.contains("封装") -> "即将开始播放"
     stage == "ready" || stage == "cached" -> "即将开始播放"
     else -> "正在加载视频"
+}
+
+/**
+ * 底部传输控制（第十四轮 #3 抽出的叶子组件）：进度条、双侧时间文本与按钮行。
+ * 全 App 唯一在组合期读 [VideoPlaybackHandle.progress] 的地方——350 ms 的进度 tick 只让
+ * 本组件重组，不再牵动整个播放器页；第十三轮的 progressSpec 补间也随之收在本组件内，
+ * 与进度条共用同一平滑值。拖动时 seekFraction 非空、直接跟手，补间被完全绕开（红线不变）。
+ */
+@Composable
+private fun PlayerTransportControls(
+    playback: VideoPlaybackHandle,
+    landscape: Boolean,
+    compactControls: Boolean,
+    seekFraction: Float?,
+    onSeekingChange: (Boolean) -> Unit,
+    onSeekFractionChange: (Float?) -> Unit,
+    activeVideo: PreparedVideo?,
+    model: HongguoViewModel,
+    playbackError: String?,
+    playbackSpeed: Float,
+    danmakuEnabled: Boolean,
+    togglePlayback: () -> Unit,
+    nextEnabled: Boolean,
+    onNextEpisode: () -> Unit,
+    qualityButton: @Composable () -> Unit,
+    onSpeedClick: () -> Unit,
+    onSpeedAnchor: (Rect) -> Unit,
+    onDanmakuSettings: () -> Unit,
+    onExitFullScreen: () -> Unit,
+) {
+    val duration = playback.durationMs
+    // 播放位置平滑（第十三轮）：positionMs 由播放器轮询跳格更新，进度条与时间
+    // 文本共用同一份 AppMotion.progressSpec 补间值，两者始终对得上；拖动时
+    // seekFraction 非空、直接跟手，补间被完全绕开（红线）。
+    val smoothPositionMs by animateFloatAsState(
+        targetValue = playback.positionMs.toFloat(),
+        animationSpec = AppMotion.progressSpec(),
+        label = "playerPositionSmooth",
+    )
+    val fraction = seekFraction ?: if (duration > 0) (smoothPositionMs / duration).coerceIn(0f, 1f) else 0f
+    val displayedPosition = seekFraction?.let { (duration * it).toLong() }
+        ?: smoothPositionMs.roundToLong().coerceIn(0, duration.coerceAtLeast(0))
+    val bufferedFraction = if (duration > 0) (playback.bufferedPositionMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val seekBar: @Composable (Modifier) -> Unit = { barModifier -> PlayerSeekBar(value = fraction, bufferedFraction = bufferedFraction,
+        onValueChange = { onSeekingChange(true); onSeekFractionChange(it) },
+        onValueChangeFinished = {
+            val video = activeVideo
+            if (video != null && duration > 0) {
+                val target = ((seekFraction ?: fraction) * duration).toLong().coerceIn(0, duration)
+                playback.player?.seekTo(target)
+                model.savePosition(video.episodeId, target, video.requestId, duration)
+            }
+            onSeekingChange(false); onSeekFractionChange(null)
+        }, enabled = duration > 0 && activeVideo != null && playbackError == null,
+        modifier = barModifier.testTag("player_seek").semantics { contentDescription = "播放进度" }) }
+    val durationLabel = if (duration > 0) playerTime(duration) else "--:--"
+    // Full screen, as on iOS: elapsed time and length either side of the bar, the buttons right under it.
+    if (landscape) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(playerTime(displayedPosition),
+            style = COUITheme.textStyles.bodyXS,
+            modifier = Modifier.widthIn(min = 40.dp).testTag("player_time"),
+            color = COUITheme.colorScheme.labelOnColor.copy(alpha = .9f),
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+        seekBar(Modifier.weight(1f).padding(horizontal = 10.dp))
+        Text(durationLabel,
+            style = COUITheme.textStyles.bodyXS,
+            modifier = Modifier.widthIn(min = 40.dp),
+            color = COUITheme.colorScheme.labelOnColor.copy(alpha = .62f),
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+    } else seekBar(Modifier)
+    Row(Modifier.fillMaxWidth().then(if (landscape) Modifier.offset(y = (-4).dp) else Modifier),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (landscape) {
+            IconButton(onClick = togglePlayback, enabled = activeVideo != null && playback.player != null, modifier = Modifier.testTag("player_play_pause")
+                .semantics { contentDescription = if (playback.playWhenReady && !playback.ended) "暂停" else "播放" }) {
+                AnimatedIconSwap(playback.playWhenReady && !playback.ended) { playing ->
+                    Icon(if (playing) COUIIcons.Pause else COUIIcons.Play, null,
+                        tint = COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(24.dp))
+                }
+            }
+            IconButton(onClick = onNextEpisode, enabled = nextEnabled,
+                modifier = Modifier.testTag("player_next").semantics { contentDescription = "下一集" }) {
+                Icon(COUIIcons.ChevronForward, null, tint = COUITheme.colorScheme.labelOnColor.copy(alpha = if (nextEnabled) 1f else .35f),
+                    modifier = Modifier.size(22.dp))
+            }
+        } else Text("${playerTime(displayedPosition)} / $durationLabel",
+            style = COUITheme.textStyles.bodyXS,
+            modifier = Modifier.weight(1f).padding(end = 4.dp).testTag("player_time"),
+            color = COUITheme.colorScheme.labelOnColor.copy(alpha = .9f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (landscape) Spacer(Modifier.weight(1f))
+        DanmakuControl(enabled = danmakuEnabled, onToggle = { model.setDanmakuEnabled(!danmakuEnabled) },
+            onSettings = onDanmakuSettings)
+        if (landscape) qualityButton()
+        PlayerTextButton(onClick = onSpeedClick, modifier = Modifier.testTag("player_speed")
+            .onGloballyPositioned { onSpeedAnchor(it.boundsInRoot()) }
+            .semantics { contentDescription = "播放速度，当前${playbackSpeedLabel(playbackSpeed)}" }) {
+            val speed = playbackSpeedLabel(playbackSpeed)
+            Text(if (compactControls) speed else "倍速 $speed",
+                style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.Medium),
+                color = COUITheme.colorScheme.labelOnColor, maxLines = 1,
+            )
+        }
+        if (landscape) IconButton(onClick = onExitFullScreen,
+            modifier = Modifier.testTag("player_exit_full_screen").semantics { contentDescription = "退出全屏" }) {
+            Icon(COUIIcons.ZoomOut, null, tint = COUITheme.colorScheme.labelOnColor, modifier = Modifier.size(22.dp))
+        }
+    }
 }

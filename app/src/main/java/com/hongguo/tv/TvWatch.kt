@@ -220,10 +220,10 @@ private fun WatchPlayer(state: HongguoUiState, model: HongguoViewModel, account:
             else -> if (event.repeatCount == 0) toggle()
         }; true
     }.testTag("tv_player")) {
-        VideoSurface(playback, Modifier.fillMaxSize(), keepContentOnReset = true)
-        if (state.danmaku.enabled && state.firstFrameRendered && playback.durationMs > 0 && playback.player != null) {
+        VideoSurface(playback.ui, Modifier.fillMaxSize(), keepContentOnReset = true)
+        if (state.danmaku.enabled && state.firstFrameRendered && playback.ui.durationMs > 0 && playback.player != null) {
             val band = maxHeight * DanmakuPrefs.coverageFraction(state.danmaku.coverage)
-            DanmakuOverlay(detail.id, episode.id, playback.durationMs, playback.player, state.danmaku,
+            DanmakuOverlay(detail.id, episode.id, playback.ui.durationMs, playback.player, state.danmaku,
                 bandHeightPx = with(LocalDensity.current) { band.toPx() }, modifier = Modifier.fillMaxWidth().height(band))
         }
         if (!chrome) Box(Modifier.fillMaxSize().focusRequester(picture).focusable())
@@ -235,15 +235,7 @@ private fun WatchPlayer(state: HongguoUiState, model: HongguoViewModel, account:
             }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .84f)).padding(horizontal = 30.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val status = state.playbackError ?: if (state.preparing) state.preparationStage else state.playbackStatus.replace("上滑观看", "可播放")
-                // 播放位置平滑（第十三轮，与手机端同一 AppMotion.progressSpec 补间）：
-                // 时间文本与进度条共用平滑值，两者始终对得上。
-                val smoothPositionMs by animateFloatAsState(
-                    targetValue = playback.positionMs.toFloat(),
-                    animationSpec = AppMotion.progressSpec(),
-                    label = "tvPositionSmooth",
-                )
-                Text("${libraryPositionLabel(smoothPositionMs.roundToLong())} / ${libraryPositionLabel(playback.durationMs)}    $status", color = Color.White, fontSize = 14.sp, maxLines = 2)
-                LinearProgressIndicator(progress = { if (playback.durationMs > 0) (smoothPositionMs / playback.durationMs.toFloat()).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth())
+                TvProgressLine(playback, status)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val playLabel = when {
                         state.playbackError != null -> "重试"
@@ -252,8 +244,8 @@ private fun WatchPlayer(state: HongguoUiState, model: HongguoViewModel, account:
                         else -> "播放"
                     }
                     TvButton(if (state.preparing) "取消加载" else playLabel, { when { state.preparing -> model.cancelPreparation(); state.playbackError != null || playback.player == null -> model.retryPlayback(); else -> toggle() } }, focusedAction("play").testTag("tv_player_play"))
-                    TvButton("−10 秒", { seek(-10000) }, enabled = playback.durationMs > 0)
-                    TvButton("+10 秒", { seek(10000) }, enabled = playback.durationMs > 0)
+                    TvButton("−10 秒", { seek(-10000) }, enabled = playback.ui.durationMs > 0)
+                    TvButton("+10 秒", { seek(10000) }, enabled = playback.ui.durationMs > 0)
                     TvButton("下一集", model::nextEpisode, enabled = state.episodePosition < detail.episodes.lastIndex)
                     TvButton("选集", { openPanel("选集") }, focusedAction("选集"))
                     TvButton(qualityLabel(state.playbackQuality), { openPanel("画质") }, focusedAction("画质"))
@@ -299,4 +291,21 @@ private fun WatchPlayer(state: HongguoUiState, model: HongguoViewModel, account:
         }
         "弹幕" -> WatchDialog("弹幕设置", { panel = "" }) { DanmakuSettingsPanel(state.danmaku, model::setDanmaku) }
     }
+}
+
+/**
+ * TV 端进度行（第十四轮 #3 抽出的叶子组件）：位置文本 + 进度条。
+ * 播放位置平滑（第十三轮，与手机端同一 AppMotion.progressSpec 补间）随之收在本组件内：
+ * 时间文本与进度条共用同一平滑值，两者始终对得上。本组件是 TV 端唯一在组合期读
+ * [VideoPlaybackHandle.progress] 的地方，350 ms 的进度 tick 只重组这一行。
+ */
+@Composable
+private fun TvProgressLine(playback: VideoPlaybackHandle, status: String) {
+    val smoothPositionMs by animateFloatAsState(
+        targetValue = playback.positionMs.toFloat(),
+        animationSpec = AppMotion.progressSpec(),
+        label = "tvPositionSmooth",
+    )
+    Text("${libraryPositionLabel(smoothPositionMs.roundToLong())} / ${libraryPositionLabel(playback.durationMs)}    $status", color = Color.White, fontSize = 14.sp, maxLines = 2)
+    LinearProgressIndicator(progress = { if (playback.durationMs > 0) (smoothPositionMs / playback.durationMs.toFloat()).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth())
 }

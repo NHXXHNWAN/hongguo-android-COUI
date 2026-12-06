@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,43 @@ internal data class VideoPlaybackUi(
 
 internal fun hasBufferForNextEpisode(bufferedAheadMs: Long, remainingMs: Long): Boolean =
     bufferedAheadMs >= 5_000 || (remainingMs > 0 && bufferedAheadMs >= remainingMs)
+
+/** High-frequency playback progress, published separately from [VideoPlaybackUi] (see [VideoPlaybackHandle]). */
+internal data class VideoProgress(
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val bufferedPositionMs: Long = 0,
+)
+
+/**
+ * Stable handle over the two states published by [rememberVideoPlayback].
+ *
+ * [ui] is the low-frequency snapshot (player, play/pause/buffering flags, video size, and
+ * duration — which changes rarely); its position fields are frozen, so a scope reading [ui]
+ * is NOT invalidated by the 350 ms progress tick. [progress] ticks with position/buffered and
+ * must only be read by the leaf transport controls during composition. The flat properties
+ * delegate to one of the two states; reading one inside a composable subscribes that scope to
+ * the backing state, so they are for event-time reads (listeners, click/seek handlers) —
+ * composition reads should pick [ui] or [progress] deliberately.
+ */
+internal class VideoPlaybackHandle internal constructor(
+    private val uiState: State<VideoPlaybackUi>,
+    private val progressState: State<VideoProgress>,
+) {
+    val ui: VideoPlaybackUi get() = uiState.value
+    val progress: VideoProgress get() = progressState.value
+    val player: ExoPlayer? get() = ui.player
+    val isPlaying: Boolean get() = ui.isPlaying
+    val isBuffering: Boolean get() = ui.isBuffering
+    val ended: Boolean get() = ui.ended
+    val playWhenReady: Boolean get() = ui.playWhenReady
+    val holdForGesture: (Boolean) -> Unit get() = ui.holdForGesture
+    val videoWidth: Int get() = ui.videoWidth
+    val videoHeight: Int get() = ui.videoHeight
+    val positionMs: Long get() = progress.positionMs
+    val durationMs: Long get() = progress.durationMs
+    val bufferedPositionMs: Long get() = progress.bufferedPositionMs
+}
 
 private class ActiveMediaSlot(
     val video: PreparedVideo,
@@ -128,11 +166,15 @@ internal fun rememberVideoPlayback(
     initialPlayWhenReady: Boolean = true,
     queuedNextVideo: PreparedVideo? = null,
     autoPlayNext: Boolean = true,
-): VideoPlaybackUi {
+): VideoPlaybackHandle {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
-    var ui by remember { mutableStateOf(VideoPlaybackUi(positionMs = initialPositionMs.coerceAtLeast(0))) }
+    val uiState = remember { mutableStateOf(VideoPlaybackUi(positionMs = initialPositionMs.coerceAtLeast(0))) }
+    var ui by uiState
+    val progressState = remember { mutableStateOf(VideoProgress(positionMs = initialPositionMs.coerceAtLeast(0))) }
+    var progress by progressState
+    val handle = remember { VideoPlaybackHandle(uiState, progressState) }
     var savedRequestId by remember { mutableStateOf<Long?>(null) }
     var lastPosition by remember { mutableStateOf(initialPositionMs.coerceAtLeast(0)) }
     var wantedPlaying by rememberSaveable(video?.requestId) { mutableStateOf(initialPlayWhenReady) }
@@ -161,15 +203,28 @@ internal fun rememberVideoPlayback(
     fun isCurrent(active: ExoPlayer): Boolean =
         latestEnabled.value && player === active && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
+    /**
+     * Publishes one player snapshot split in two: the ticking fields (position/buffered) go to
+     * the progress state, whose only composition readers are the leaf transport controls; the
+     * ui state keeps the low-frequency fields (duration included — it changes rarely) with the
+     * position fields frozen, so structural equality swallows unchanged ticks and the pager
+     * page no longer recomposes 3×/second.
+     */
+    fun publishSnapshot(snapshot: VideoPlaybackUi) {
+        ui = snapshot.copy(positionMs = 0L, bufferedPositionMs = 0L)
+        progress = VideoProgress(snapshot.positionMs, snapshot.durationMs, snapshot.bufferedPositionMs)
+    }
+
     fun updateSnapshot(active: ExoPlayer) {
         if (!isCurrent(active)) return
         if (slots.current == null) {
             ui = VideoPlaybackUi(player = active, playWhenReady = latestWantedPlaying.value, holdForGesture = holdForGesture)
+            progress = VideoProgress()
             return
         }
         val duration = active.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
         if (duration > 0) slots.currentDurationMs = duration
-        ui = videoSnapshot(active, active.playWhenReady || slots.gestureHold, holdForGesture)
+        publishSnapshot(videoSnapshot(active, active.playWhenReady || slots.gestureHold, holdForGesture))
     }
 
     fun armFirstFrame(active: ExoPlayer, requestId: Long) {
@@ -248,6 +303,7 @@ internal fun rememberVideoPlayback(
                 active.pause()
                 active.release()
                 ui = ui.copy(player = null, isPlaying = false, isBuffering = false, positionMs = lastPosition)
+                progress = progress.copy(positionMs = lastPosition)
             }
             releaseMediaSlot(oldCurrent)
             releaseMediaSlot(oldQueued)
@@ -501,7 +557,7 @@ internal fun rememberVideoPlayback(
             if (currentVideo != null) {
                 val snapshot = videoSnapshot(active, active.playWhenReady || slots.gestureHold, holdForGesture)
                 if (snapshot.durationMs > 0) slots.currentDurationMs = snapshot.durationMs
-                ui = snapshot
+                publishSnapshot(snapshot)
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (snapshot.isPlaying) model.onPlaybackBuffered(currentVideo.episodeId, currentVideo.requestId,
                     snapshot.bufferedPositionMs - snapshot.positionMs, snapshot.durationMs - snapshot.positionMs)
@@ -513,7 +569,7 @@ internal fun rememberVideoPlayback(
             delay(350)
         }
     }
-    return ui
+    return handle
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
