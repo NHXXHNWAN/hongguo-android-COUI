@@ -15,12 +15,10 @@ import android.os.Build
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,21 +28,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.content.ContextCompat
 import androidx.core.util.Consumer
+import io.github.suqi8.coui.kmp.basic.Button
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.RotateLeft
 import io.github.suqi8.coui.kmp.basic.Text
@@ -85,13 +81,22 @@ internal fun backReturnsToPortrait(requestedOrientation: Int?): Boolean =
 
 @Composable
 internal fun FullScreenWatchButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(onClick = onClick, color = COUITheme.colorScheme.labelOnColor.copy(alpha = .14f), contentColor = COUITheme.colorScheme.labelOnColor, shape = CircleShape,
-        modifier = modifier.testTag("player_full_screen").semantics { role = Role.Button; contentDescription = "全屏观看" }) {
-        Row(Modifier.padding(horizontal = 13.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(COUIIcons.RotateLeft, null, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("全屏观看", style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.Medium))
-        }
+    // A capsule button over the video: COUI's Button with the transparent color
+    // factory — the variant COUI defines for buttons laid over images / colored
+    // backdrops — instead of a clickable Surface assembled by hand. The Button
+    // brings its own button role and press feedback; the explicit content
+    // description is kept.
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColorsTransparent(),
+        minWidth = ButtonDefaults.MinWidthSmall,
+        minHeight = ButtonDefaults.MinHeightSmall,
+        insideMargin = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
+        modifier = modifier.testTag("player_full_screen").semantics { contentDescription = "全屏观看" },
+    ) {
+        Icon(COUIIcons.RotateLeft, null, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("全屏观看", style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.Medium))
     }
 }
 

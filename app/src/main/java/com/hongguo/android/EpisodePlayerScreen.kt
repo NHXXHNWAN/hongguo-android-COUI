@@ -136,7 +136,6 @@ import io.github.suqi8.coui.kmp.icon.extended.Unlock
 import io.github.suqi8.coui.kmp.icon.extended.ZoomOut
 import io.github.suqi8.coui.kmp.theme.LocalContentColor
 import io.github.suqi8.coui.kmp.window.WindowBottomSheet
-import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -1159,18 +1158,27 @@ private fun LockedPlayerOverlay(timeout: Long, onUnlock: () -> Unit) {
 @Composable
 private fun PlayerLockButton(locked: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val label = if (locked) "解锁" else "锁屏"
-    Surface(
+    // The lock toggle is a button, so it is COUI's Button (the library component for
+    // the ColorOS control), not a clickable Surface: same panel fill, 14.dp corners
+    // and 48×54 footprint, with the icon-over-label column as its content. The press
+    // scale is off — the rail control sits in a fixed cell (see Button's KDoc).
+    Button(
         onClick = onClick,
+        colors = ButtonDefaults.buttonColors(
+            color = PlayerPanelColor.copy(alpha = .86f),
+            contentColor = COUITheme.colorScheme.labelOnColor,
+        ),
+        cornerRadius = 14.dp,
+        minWidth = 48.dp,
+        minHeight = 54.dp,
+        insideMargin = PaddingValues(0.dp),
+        pressScaleEnabled = false,
         modifier = modifier
             .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal))
             .padding(start = 12.dp)
             .testTag(if (locked) "player_touch_unlock" else "player_touch_lock"),
-        color = PlayerPanelColor.copy(alpha = .86f),
-        contentColor = COUITheme.colorScheme.labelOnColor,
-        shape = SquircleShape(14.dp),
     ) {
-        Column(Modifier.size(width = 48.dp, height = 54.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(if (locked) COUIIcons.Lock else COUIIcons.Unlock, null, Modifier.size(21.dp))
             Text(label, style = COUITheme.textStyles.bodyXS)
         }

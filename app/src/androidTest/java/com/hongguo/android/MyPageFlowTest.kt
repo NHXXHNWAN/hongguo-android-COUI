@@ -66,17 +66,14 @@ class MyPageFlowTest {
             compose.onNodeWithTag("settings_preload").performScrollTo().performClick()
             compose.onNodeWithTag("playback_back").performScrollTo().performClick()
             compose.onNodeWithTag("settings_back").performScrollTo().performClick()
-            compose.onNodeWithTag("my_about").performScrollTo().performClick()
-            // 关于软件 merged into the 软件更新 page: the entry opens that page and the
-            // about content lives in its lower half (about_screen moved there with it).
-            // The old "no update entry on the about page" assertion no longer applies —
-            // the merged page is the update page; the menu's auto-update switch stays
-            // absent until the menu is opened, as before.
+            // Round 4: the 关于软件 entry is gone — since the two pages merged, the
+            // merged page keeps a single entry (软件更新 / update_check). The about
+            // content is asserted on that page below instead of via a my_about click.
+            compose.onNodeWithTag("my_about").assertDoesNotExist()
+            compose.onNodeWithTag("update_check").performScrollTo().performClick()
             compose.onNodeWithTag("about_screen").assertExists()
             compose.onNodeWithTag("update_page").assertExists()
             compose.onNodeWithTag("settings_auto_update").assertDoesNotExist()
-            pressBack()
-            compose.onNodeWithTag("update_check").performScrollTo().performClick()
             compose.onNodeWithTag("update_more").performClick()
             compose.onNodeWithTag("settings_auto_update").performClick()
             assertEquals(!originalAutoplay, model.state.value.autoPlayNext)
