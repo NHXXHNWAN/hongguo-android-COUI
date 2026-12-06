@@ -233,7 +233,7 @@ private fun PosterTile(card: DramaCard, rank: Int?, modifier: Modifier, onClick:
         .clip(shape).clickable(role = Role.Button, onClick = onClick)
         .padding(3.dp).testTag("tv_card_${card.id}")) {
         Box(Modifier.fillMaxWidth().aspectRatio(.85f).clip(shape).background(Color(0xFF292629))) {
-            AsyncImage(model = card.cover, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            AsyncImage(model = rememberTvCoverRequest(card.cover), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             if (rank != null && rank > 0) Text("#$rank", color = Color.White, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.TopStart).background(Color(0xDA432A29)).padding(horizontal = 5.dp))
         }
