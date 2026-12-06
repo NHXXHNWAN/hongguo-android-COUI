@@ -607,7 +607,6 @@ private fun AccountCinemaTopBar(
                 TextButton(
                     text = stringResource(R.string.startup_login_skip),
                     onClick = onBack,
-                    minHeight = 48.dp,
                     colors = ButtonDefaults.textButtonColorsBorderless(textColor = titleColor),
                     materialBackdrop = false,
                     modifier = Modifier.testTag("startup_login_skip"),
@@ -626,7 +625,7 @@ private fun AccountCinemaTopBar(
                             colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = titleColor),
                         )
                     } else {
-                        Icon(COUIIcons.Refresh, "刷新账号数据", modifier = Modifier.size(18.dp), tint = titleColor)
+                        Icon(COUIIcons.Refresh, "刷新账号数据", tint = titleColor)
                     }
                 }
                 Box {
@@ -636,7 +635,7 @@ private fun AccountCinemaTopBar(
                         material = !overHero,
                         modifier = Modifier.testTag("account_menu"),
                     ) {
-                        Icon(COUIIcons.More, "账号操作", modifier = Modifier.size(18.dp), tint = titleColor)
+                        Icon(COUIIcons.More, "账号操作", tint = titleColor)
                     }
                     // OverlayListPopup 与锚点按钮共用一个 Box（skill 要求），菜单渲染在根 Scaffold 的 popup host 里。
                     OverlayListPopup(
