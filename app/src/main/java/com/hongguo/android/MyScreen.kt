@@ -47,7 +47,6 @@ import io.github.suqi8.coui.kmp.icon.extended.Contacts
 import io.github.suqi8.coui.kmp.icon.extended.Delete
 import io.github.suqi8.coui.kmp.icon.extended.Favorites
 import io.github.suqi8.coui.kmp.icon.extended.Folder
-import io.github.suqi8.coui.kmp.icon.extended.Info
 import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.icon.extended.Recent
@@ -119,8 +118,6 @@ internal fun MyScreen(
     accountSignedIn: Boolean = false,
 ) {
     val openSettings = { model.selectTab(AppTab.SETTINGS) }
-    // 关于软件 merged into the 软件更新 page: the entry opens that page, whose lower half is the about content.
-    val openAbout = { updateModel.showUpdateDialog() }
     val openLocalFavorites = { model.selectTab(AppTab.LOCAL_FAVORITES) }
 
     val navClearance = LocalNavClearance.current
@@ -150,7 +147,6 @@ internal fun MyScreen(
         MyMainMenuCard(
             updateState = updateState,
             onSettings = openSettings,
-            onAbout = openAbout,
             onQuickUpdate = updateModel::checkForUpdates,
             modifier = menuModifier,
         )
@@ -522,7 +518,6 @@ private fun BentoStatTile(
 private fun MyMainMenuCard(
     updateState: UpdateUiState,
     onSettings: () -> Unit,
-    onAbout: () -> Unit,
     onQuickUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -567,16 +562,9 @@ private fun MyMainMenuCard(
                 onClick = onQuickUpdate,
             )
         }
-        item {
-            SettingsEntry(
-                title = stringResource(R.string.settings_about),
-                icon = COUIIcons.Info,
-                tint = colors.tips,
-                value = "v${BuildConfig.VERSION_NAME}",
-                tag = "my_about",
-                onClick = onAbout,
-            )
-        }
+        // No 关于软件 entry here: since the two pages merged, the merged page keeps a
+        // single entry — 软件更新 above. The about content itself still lives at the
+        // bottom of that page (AboutSoftwareSection).
     }
 }
 
@@ -1188,16 +1176,13 @@ private fun CacheItemRow(
 internal fun AboutSoftwareSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Column(modifier = modifier.testTag("about_screen")) {
+        // No app icon in the header: the update page's hero card already carries the
+        // brand artwork above this section, and the two marks stacked on one page
+        // read as a duplicate. Name and version stay.
         AppInfoPreference(
             appName = stringResource(R.string.settings_about_app_name),
             appVersion = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
             modifier = Modifier.testTag("about_app_info"),
-            icon = {
-                Box(
-                    modifier = Modifier.fillMaxSize().background(COUITheme.colorScheme.containerRed),
-                    contentAlignment = Alignment.Center,
-                ) { Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.fillMaxSize(0.72f)) }
-            },
         )
         SettingsGroup(title = stringResource(R.string.settings_about_open_source)) {
             item {

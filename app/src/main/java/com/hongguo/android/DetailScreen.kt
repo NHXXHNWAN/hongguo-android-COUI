@@ -575,46 +575,49 @@ private fun DetailActions(
             else -> "加入收藏"
         }
         val favoriteColor = if (favorite) COUITheme.colorScheme.primaryText else COUITheme.colorScheme.labelPrimary
-        Surface(
+        // The favorite toggle is one of the page's primary actions, so it is COUI's
+        // Button (the library component for the ColorOS control), not a clickable
+        // Surface: same fills, busy spinner and label; the 1.dp outline the Surface
+        // carried is kept as a border over the Button's capsule.
+        Button(
             onClick = { model.toggleFavorite(card) },
             enabled = !busy,
-            shape = CircleShape,
-            color = if (favorite) COUITheme.colorScheme.containerRed else COUITheme.colorScheme.cardBackground,
-            border = BorderStroke(1.dp, COUITheme.colorScheme.divider),
+            colors = ButtonDefaults.buttonColors(
+                color = if (favorite) COUITheme.colorScheme.containerRed else COUITheme.colorScheme.cardBackground,
+                contentColor = favoriteColor,
+            ),
+            minWidth = ButtonDefaults.MinWidthSmall,
+            minHeight = 48.dp,
+            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             modifier = Modifier
-                .heightIn(min = 48.dp)
+                .border(1.dp, COUITheme.colorScheme.divider, CircleShape)
                 .testTag("favorite_toggle")
                 .semantics { contentDescription = favoriteLabel },
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                if (busy) {
-                    CircularProgressIndicator(
-                        colors = ProgressIndicatorDefaults.loadingViewColors(
-                            foregroundColor = favoriteColor, backgroundColor = Color.Transparent,
-                        ),
-                        strokeWidth = 2.dp,
-                        size = 18.dp,
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (favorite) COUIIcons.FavoritesFill else COUIIcons.Favorites,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = favoriteColor,
-                    )
-                }
-                Text(
-                    text = if (uncertain) "核对" else if (favorite) "已收藏" else "收藏",
-                    color = favoriteColor,
-                    style = COUITheme.textStyles.bodyM,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+            if (busy) {
+                CircularProgressIndicator(
+                    colors = ProgressIndicatorDefaults.loadingViewColors(
+                        foregroundColor = favoriteColor, backgroundColor = Color.Transparent,
+                    ),
+                    strokeWidth = 2.dp,
+                    size = 18.dp,
+                )
+            } else {
+                Icon(
+                    imageVector = if (favorite) COUIIcons.FavoritesFill else COUIIcons.Favorites,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = favoriteColor,
                 )
             }
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = if (uncertain) "核对" else if (favorite) "已收藏" else "收藏",
+                color = favoriteColor,
+                style = COUITheme.textStyles.bodyM,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
         }
     }
 }
