@@ -21,11 +21,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -100,8 +101,8 @@ import com.hongguo.android.ui.coui.rememberPageBackdrop
 import com.hongguo.android.ui.coui.rememberPopupMaterialBlur
 import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
-import io.github.suqi8.coui.kmp.basic.ButtonMaterial
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
@@ -121,10 +122,13 @@ import io.github.suqi8.coui.kmp.blur.couiViewBlur
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
 import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.ExpandLess
 import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.overlay.OverlayListPopup
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.utils.CouiHapticEffect
+import io.github.suqi8.coui.kmp.utils.rememberCouiHaptic
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
@@ -331,7 +335,7 @@ private fun UpdatePageContent(
                         .padding(top = headerSpace, bottom = bottomSpace + 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    UpdateHeroCard(state, target, phase, expansion, heroHeight, heroInset, heroRadius, heroShift)
+                    UpdateHeroCard(state, target, phase, expansion, heroHeight, heroInset, heroRadius, heroShift, model::checkForUpdates)
                     AnimatedVisibility(
                         visible = phase <= 1,
                         enter = fadeIn(tween(200)),
@@ -370,19 +374,25 @@ private fun UpdatePageContent(
                 tween(420), label = "update bar tint",
             )
             val shade by animateFloatAsState(if (scrolled) 1f else 0f, label = "update toolbar")
-            // The toolbar wears the COUI progressive glow in both states: it ramps with
-            // the scroll offset (fully revealed after 30.dp) over whichever backdrop the
-            // state provides. Without a backdrop (blur unavailable) it falls back to an
-            // animated shade in the state's own color.
+            // The toolbar wears the COUI progressive glow in both states, wired with the
+            // same values as the shared topBarGlow() bridge in CouiBlur.kt (the COUI
+            // example wiring every CouiPageTopBar uses): the 18.dp blur radius and the
+            // backgroundWithCard base the backdrop itself is cleared with. This page
+            // used to omit blurRadiusPx — the glow fell back to the library default of
+            // 30 raw pixels (≈10.dp), a much weaker blur than every other page — and
+            // tinted the sheet with colors.background, which is not the page surface
+            // color the glow is specified against. Without a backdrop (blur
+            // unavailable) it falls back to an animated shade in the state's own color.
             Box(Modifier.fillMaxWidth()
-                .then(if (page == null) Modifier.background((if (expanded) UpdateNight else colors.background).copy(alpha = .94f * shade)) else Modifier)
+                .then(if (page == null) Modifier.background((if (expanded) UpdateNight else colors.backgroundWithCard).copy(alpha = .94f * shade)) else Modifier)
                 .onSizeChanged { headerHeight = it.height }) {
                 if (page != null) {
                     TopAppBarGlow(
                         backdrop = page,
                         scrollOffsetPx = scroll.value.toFloat(),
                         isDark = expanded || colors.isDark,
-                        baseColor = if (expanded) UpdateNight else colors.background,
+                        baseColor = if (expanded) UpdateNight else colors.backgroundWithCard,
+                        blurRadiusPx = with(density) { 18.dp.toPx() },
                         enabled = true,
                     )
                 }
@@ -453,6 +463,7 @@ private fun UpdateHeroCard(
     inset: Dp,
     radius: Dp,
     shift: Dp,
+    onCheck: () -> Unit,
 ) {
     // The morph's two ends are both data: the installed version while State 1 rests, the
     // found release's version from phase 1 on — flipped inside the still-inset card.
@@ -469,10 +480,30 @@ private fun UpdateHeroCard(
         if (phase >= 2) 56f else 64f,
         tween(560, easing = FastOutSlowInEasing), label = "update digit size",
     )
+    // In State 1 the inset card is the page's check-for-updates surface: tapping it
+    // runs the same check as the menu's 重新检查更新 item, with COUI haptic feedback
+    // and a soft white press wash over the artwork (the library's couiPressScale is
+    // internal, and this project suppresses the default ripple). Once the morph has
+    // started (phase >= 1) or a check is already running the card is inert.
+    val haptic = rememberCouiHaptic()
+    val pressSource = remember { MutableInteractionSource() }
+    val pressed by pressSource.collectIsPressedAsState()
+    val pressWash by animateFloatAsState(if (pressed) .14f else 0f, tween(160), label = "update hero press")
     Box(
         Modifier.widthIn(max = UpdateWidth).fillMaxWidth().padding(horizontal = inset).padding(top = 6.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(radius))) {
+        Box(
+            Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(radius))
+                .clickable(
+                    interactionSource = pressSource,
+                    indication = null,
+                    role = Role.Button,
+                    enabled = phase == 0 && !state.checking,
+                ) {
+                    haptic(CouiHapticEffect.Switch)
+                    onCheck()
+                },
+        ) {
             // The card's own artwork hands over to the full-bleed layer as the expansion
             // completes, so the hero zone ends up showing one continuous crop.
             Image(
@@ -514,6 +545,10 @@ private fun UpdateHeroCard(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
                 enter = fadeIn(tween(200)), exit = fadeOut(tween(180)),
             ) { UpdateStatusPill(state, target != null) }
+            // The press wash: drawn last so it lights the whole card while pressed.
+            if (pressWash > 0f) {
+                Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = pressWash)))
+            }
         }
     }
 }
@@ -722,7 +757,7 @@ private fun UpdateInfoPanel(
         }
         if (release != null && sections.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .12f)))
+            HorizontalDivider(color = Color.White.copy(alpha = .12f))
             Text(
                 stringResource(R.string.update_notes), style = styles.bodyL.copy(fontSize = 20.sp),
                 color = Color.White, fontWeight = FontWeight.SemiBold,
@@ -795,7 +830,7 @@ private fun UpdateNoteSection(section: ReleaseNoteSection, initiallyExpanded: Bo
 private fun UpdateChevron(label: String, expanded: Boolean) {
     val rotation by animateFloatAsState(if (expanded) 0f else 180f, tween(240), label = "release notes chevron")
     Icon(
-        painterResource(R.drawable.update_chevron), contentDescription = label, tint = Color.White,
+        COUIIcons.ExpandLess, contentDescription = label, tint = Color.White,
         modifier = Modifier.size(18.dp).rotate(rotation),
     )
 }
@@ -936,19 +971,21 @@ private fun UpdateDownloadActions(state: UpdateUiState, model: UpdateViewModel) 
 
 @Composable
 private fun UpdateButton(label: String, tag: String, modifier: Modifier = Modifier, primary: Boolean = true, onClick: () -> Unit) {
-    val fill = if (primary) Modifier.background(
-        Brush.verticalGradient(listOf(Color(0xFF147EE6), UpdateButtonBlue, Color(0xFF238FEC))), CircleShape,
-    ).border(1.dp, Color.White.copy(alpha = .24f), CircleShape) else Modifier
+    // The capsule is COUI's own Button end to end (the library component for the
+    // ColorOS control): the primary keeps the update page's blue through the primary
+    // color factory, the secondary is COUI's transparent button — the variant COUI
+    // defines for buttons laid over dark backdrops. The hand-painted gradient fill,
+    // border and the material opt-out that used to fake the capsule are gone; the
+    // COUI press scale / material layer now provide the press feedback.
     Button(
         onClick = onClick,
-        cornerRadius = 28.dp,
         minHeight = 48.dp,
-        material = ButtonMaterial.None,
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        colors = ButtonDefaults.buttonColorsPrimary(
-            color = if (primary) Color.Transparent else Color.White.copy(alpha = .15f), contentColor = Color.White,
-        ),
-        modifier = modifier.fillMaxWidth().then(fill).testTag(tag),
+        colors = if (primary) {
+            ButtonDefaults.buttonColorsPrimary(color = UpdateButtonBlue, contentColor = Color.White)
+        } else {
+            ButtonDefaults.buttonColorsTransparent()
+        },
+        modifier = modifier.fillMaxWidth().testTag(tag),
     ) {
         Text(label, style = COUITheme.textStyles.bodyM.copy(fontSize = if (primary) 17.sp else 14.sp),
             color = Color.White, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)

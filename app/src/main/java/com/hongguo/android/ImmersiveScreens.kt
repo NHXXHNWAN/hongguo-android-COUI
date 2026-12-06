@@ -496,12 +496,24 @@ private fun FeedPlayButton(card: DramaCard, page: Int, preview: FeedPreviewUi?, 
 @Composable
 private fun RailAction(icon: ImageVector, label: String, tint: Color = COUITheme.colorScheme.labelOnColor,
                        tag: String, onClick: () -> Unit) {
-    Column(Modifier.widthIn(min = 48.dp).clip(SquircleShape(14.dp)).clickable(role = Role.Button, onClick = onClick)
-        .testTag(tag).padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(30.dp))
-        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            style = TextStyle(shadow = FeedTextShadow))
+    // A rail action is an icon-over-label button: COUI's Button with a transparent
+    // fill (the rail floats over the video), not a clickable Column assembled by
+    // hand. The label keeps its shadow for legibility over the picture.
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(color = Color.Transparent, contentColor = tint),
+        cornerRadius = 14.dp,
+        minWidth = 48.dp,
+        minHeight = ButtonDefaults.MinHeightSmall,
+        insideMargin = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+        pressScaleEnabled = false,
+        modifier = Modifier.testTag(tag),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(30.dp))
+            Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                style = TextStyle(shadow = FeedTextShadow))
+        }
     }
 }
 
