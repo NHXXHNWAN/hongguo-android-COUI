@@ -1,9 +1,9 @@
 package com.hongguo.android
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import com.hongguo.android.ui.AnimatedLoadingSwap
 import com.hongguo.android.ui.AppHaptic
@@ -151,22 +151,34 @@ internal fun AccountLoginMethods(
                     method = next
                 }
             }
-            // 面板内内容切换：第十三轮曾与 ⋮ 菜单的主↔子列表切换对齐为淡化
-            // （fadeSpec）+ 主弹簧尺寸过渡；第十五轮按全 App「不透明优先」原则改
-            // 时序错开——旧表单先 90ms 淡完、新表单随后 160ms 淡入（AppMotion
-            // 互换档），任意时刻只有一层在变透明，不再两表单同像素叠化。尺寸
-            // 弹簧不变，两个表单本身不变。
+            // 面板内内容切换，照 COUI 官方示例的原地互换模式（第十六轮）：
+            // FloatingToolbarDemo 在组件内互换内容用的是 EnterTransition.None +
+            // ExitTransition.None + SizeTransform——内容瞬时替换、只有尺寸动，
+            // 任一时刻只有一份内容存在，alpha 永不共存，物理上叠不出双影。
+            // 第十三轮的淡化、第十五轮的时序错开淡化都在此翻过车。与示例的唯一
+            // 差别是 clip = true（示例为 false，是为保住悬浮工具栏按钮的阴影；
+            // 这里是卡片内的文字表单，裁剪保证高度弹簧期间内容不出卡片）。
+            // 两个表单各自再包一层单根 Column：两表单都直接发出多个根节点，
+            // 而 AnimatedContent 会把内容根节点叠放在同一原点而不是纵向排布——
+            // 不包时手机号输入框与「获取验证码」按钮（及扫码提示与「取消登录」）
+            // 在静止态就落在同一位置互相重叠，这才是第十五轮录屏里「叠字」的
+            // 真根源，与淡化时序无关。包装层用本卡片自己的 16dp 节奏恢复纵排。
             AnimatedContent(
                 targetState = method,
                 transitionSpec = {
-                    fadeIn(AppMotion.swapEnterSpec()) togetherWith fadeOut(AppMotion.swapExitSpec()) using
-                        SizeTransform(clip = false) { _, _ -> AppMotion.springSpec() }
+                    (EnterTransition.None togetherWith ExitTransition.None) using
+                        SizeTransform(clip = true) { _, _ -> AppMotion.springSpec() }
                 },
                 label = "loginMethodSwap",
             ) { current ->
-                when (current) {
-                    LoginMethod.PHONE -> PhoneLoginForm(state, model, phoneDraft, onPhoneChange)
-                    LoginMethod.QR -> QrLoginForm(state, model)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    when (current) {
+                        LoginMethod.PHONE -> PhoneLoginForm(state, model, phoneDraft, onPhoneChange)
+                        LoginMethod.QR -> QrLoginForm(state, model)
+                    }
                 }
             }
         }

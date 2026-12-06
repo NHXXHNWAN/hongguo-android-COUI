@@ -1,6 +1,8 @@
 package com.hongguo.android.ui
 
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -26,14 +28,15 @@ import androidx.compose.ui.unit.dp
  * 曲线只有两个族：
  * - 主弹簧 [springSpec]：dampingRatio 0.9 + [Spring.StiffnessMediumLow]，即第十轮
  *   更新页展开/收起编排已在真机验收过的那一族。近临界阻尼：收尾带一点活气但不
- *   回弹过冲，且被打断时速度连续（快速连点、半路返回都不会跳）。一切「位移 /
- *   尺寸」类动画——页面滑动、全屏页升起、弹窗内容尺寸变化、底栏滑入——都用它，
- *   全 App 的移动手感因此是同一个物理模型。
+ *   回弹过冲，且被打断时速度连续（快速连点、半路返回都不会跳）。页内「位移 /
+ *   尺寸」类动画——全屏页升起、弹窗内容尺寸变化、底栏滑入、卡片形变——都用它；
+ *   页面之间的切换是唯一的例外，自第十六轮起照 COUI 官方 tween（见文件末尾）。
  * - 淡化 tween [fadeSpec]：不透明度没有位移的物理感，弹簧无益，统一一条 200ms
  *   的 FastOutSlowIn 淡入淡出，进出同值、严格对称。
  *
  * 时长只出现在 tween 里（弹簧的时长由物理参数决定，不写时长）：淡化 200ms 一档、
- * 启动路由 300ms 一档（见 [routeSpec]）。滑动距离按层级分档，见下方三个分母常量。
+ * 启动路由 300ms 一档（见 [routeSpec]）。页面切换自第十六轮起照 COUI 官方规格
+ * （350ms + 官方曲线，见文件末尾的页面切换段），不再用本文件的弹簧/分母档。
  */
 object AppMotion {
 
@@ -81,12 +84,6 @@ object AppMotion {
 
     // ---- 距离分档（滑动起始偏移的分母，值越大行程越短）----
 
-    /** 子页与全屏页水平推入的行程：屏宽的 1/6。子页与更新页宿主共用此档，不再一个 1/5 一个 1/6。 */
-    const val PageSlideDivisor: Int = 6
-
-    /** 被覆盖页的视差行程：屏宽的 1/18，恰为推入行程的 1/3，只作衬底微移。 */
-    const val PageParallaxDivisor: Int = 18
-
     /** 全屏覆盖层（播放器）竖直升起的行程：屏高的 1/8，进出同值（旧代码进 1/8、出 1/10，已统一）。 */
     const val OverlayRiseDivisor: Int = 8
 
@@ -118,41 +115,42 @@ object AppMotion {
     /** 海报 / 头像图片加载淡入的统一时长（Coil crossfade），此前各处 crossfade(true) 用库默认 300ms 但不可见、不可调，收敛到此常量。 */
     const val ImageCrossfadeMillis: Int = 300
 
-    // ---- 不透明优先的页面合成（第十五轮：转场重影修复）----
+    // ---- 页面切换：照 COUI 官方规格（第十六轮，不再自创合成参数）----
     //
-    // 第十三轮验收录屏逐帧可见：第十二轮统一后的转场在全 App 双重曝光——根源是
-    // 「进入页 fadeIn + 退出页 fadeOut」的合成方式：两页在整个 200ms 里同时半透明，
-    // 底下那页的文字透过上面那页，文字密集页（首页排行）满屏双影。本轮立新规：
+    // 第十五轮的自创档位（tab 缩放沉降 + 90ms 快淡、子页 1/6 行程弹簧、被盖页
+    // 1/18 视差、页内互换时序错开淡化）真机验收被判「灾难级别」：tab 切换仍有
+    // 两页叠帧、关于页进出是秒级弹簧滑行、登录互换叠字。本轮起页面级切换一律
+    // 照 COUI 库自己的规格——出处：coui-nav 的
+    // `io.github.suqi8.coui.kmp.nav.transition.NavTransitions`（COUIDefault 预设，
+    // 其注释注明几何与时长逐项来自 `Animation.COUI.Activity` 的官方窗口动画
+    // `coui_open_slide_*` / `coui_close_slide_*` 与 ColorOS 壳的 `oplus_*` 孪生
+    // 动画），以及官方示例 App 的用法（example 的 AppNavHost 用 NavDisplay +
+    // COUIDefault 切换页面、MainShell 用 HorizontalPager 切换顶层 tab、
+    // FloatingToolbarDemo 用「无淡化 + SizeTransform」做原地内容互换）。
     //
-    // **任意时刻最多一页处于半透明，且半透明的只能是正在离场的那一页。**
-    //
-    // 落地方式按场景分三档：
-    // - 有位移的转场（子页推入/返回、全屏页升起、更新页宿主）：进入页全程不透明、
-    //   只滑动；退出页只滑动（子页被覆盖时只作视差微移），不淡出到透明。两层都是
-    //   不透明的，物理上不可能叠出双影，压暗也不需要——退出页是被盖住，不是变淡。
-    // - 无位移的原地互换（主 tab、启动路由）：进入页保持不透明、只做 [TabScaleFrom]
-    //   的轻微缩放沉降，画在上层；退出页在它下层淡出，只在缩放边缘的约 1% 宽的环带
-    //   里可见，所以淡出时长用 [QuickFadeMillis] 的快档，环带 90ms 内清干净。
-    // - 页内原地内容互换（登录方式切换这类没有上层覆盖的互换）：没有不透明层可借，
-    //   改时序错开——退出先用 [swapExitSpec] 90ms 淡完，进入再用 [swapEnterSpec]
-    //   延迟 90ms 后 160ms 淡入，全程只有一层在变透明，总时长 250ms 与旧 crossfade
-    //   同量级，不拖慢。
+    // COUI 页面切换的要点（本 App 的 AnimatedContent 宿主逐项对齐）：
+    // - 时长 350ms、曲线 cubic-bezier(0.3, 0.1, 0.3, 1) 的 tween（[pageSpec]），
+    //   不是弹簧——官方四个 translate 曲线彼此相差不到 0.04，共用这一条驱动。
+    // - 进入页全程不透明、整幅宽滑入；被盖页只平移 [CoveredShiftFraction]
+    //   （30% 幅宽）的视差，同样不透明。**任何一页都不做 alpha 淡化**：官方对
+    //   被盖页的「淡到 0.5」是用一层黑色 scrim 压暗实现的（NavDisplay 的
+    //   dimAmount 效果层），不是页面自身的 alpha——本 App 的 AnimatedContent
+    //   宿主没有 scrim 槽位，故只对齐几何/时长/不透明三项，不引入假淡化。
+    // - 顶层 tab 互换照示例 App 的 Pager 几何：两页左右相邻、整幅宽同向滑过，
+    //   全程不透明、无缩放、无淡化。
+    // - 页内原地内容互换照 FloatingToolbarDemo：EnterTransition.None +
+    //   ExitTransition.None + SizeTransform——内容瞬时替换、只有尺寸动，
+    //   任一时刻只有一份内容存在（登录方式互换，见 AccountLoginMethods）。
 
-    /** 原地互换（tab / 启动路由）进入页的缩放起点：与 [RouteScaleFrom] 同值，沉降感统一。 */
-    const val TabScaleFrom: Float = 0.98f
+    /** COUI 页面切换时长：`Animation.COUI.Activity` 全部条目统一 350ms。 */
+    const val PageSwitchMillis: Int = 350
 
-    /** 快淡档：只用于「上层已被不透明页覆盖、仅边缘环带可见」的退出淡化与页内互换的退出段。 */
-    const val QuickFadeMillis: Int = 90
+    /** COUI 页面切换曲线：`coui_open_slide_enter_translate_interpolator`，cubic-bezier(0.3, 0.1, 0.3, 1)。 */
+    val PageEasing: Easing = CubicBezierEasing(0.3f, 0.1f, 0.3f, 1f)
 
-    fun quickFadeSpec(): TweenSpec<Float> = tween(durationMillis = QuickFadeMillis, easing = FadeEasing)
+    /** 页面水平切换（推入 / 返回 / tab 互换 / 更新页宿主）的统一 tween。 */
+    fun pageSpec(): TweenSpec<IntOffset> = tween(durationMillis = PageSwitchMillis, easing = PageEasing)
 
-    /** 页内原地互换的进入段时长（不含 [QuickFadeMillis] 的延迟）。 */
-    const val SwapEnterMillis: Int = 160
-
-    /** 页内原地互换退出段：90ms 淡完即止，与进入段严格错开。 */
-    fun swapExitSpec(): TweenSpec<Float> = quickFadeSpec()
-
-    /** 页内原地互换进入段：等退出段淡完（延迟 [QuickFadeMillis]）再用 160ms 淡入。 */
-    fun swapEnterSpec(): TweenSpec<Float> =
-        tween(durationMillis = SwapEnterMillis, delayMillis = QuickFadeMillis, easing = FadeEasing)
+    /** 被盖页的视差行程：幅宽的 30%（官方 `coui_open_slide_exit` 的 -29.999996%）。 */
+    const val CoveredShiftFraction: Float = 0.3f
 }

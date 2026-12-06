@@ -66,6 +66,7 @@ import com.hongguo.android.ui.coui.rememberMaterialBackdropProvider
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import com.hongguo.tv.TvMode
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -381,14 +382,15 @@ class MainActivity : ComponentActivity() {
                             BackHandler(enabled = updateCoversPage && !showUpdate) { }
                             updateTransition.AnimatedVisibility(
                                 visible = { it },
-                                // Same full-screen horizontal tier as a pushed sub-page: shared spring,
-                                // shared 1/6 travel (was a private 280ms tween at 1/5). Opaque-first
-                                // since round 15: slide only, no fade on either side — the update page
-                                // covers the (opaque, stationary) page beneath instead of blending
-                                // with it; the old +fadeIn is what doubled the About page's identity
-                                // text on entry in the round-13 acceptance recording.
-                                enter = slideInHorizontally(AppMotion.offsetSpring()) { direction * it / AppMotion.PageSlideDivisor },
-                                exit = slideOutHorizontally(AppMotion.offsetSpring()) { direction * it / AppMotion.PageSlideDivisor },
+                                // The COUI page switch, same as a pushed sub-page (round 16,
+                                // NavTransitions.COUIDefault): full-width slide on the 350ms
+                                // COUI tween, fully opaque, no fade on either side. Rounds 12–15
+                                // ran this host on a 1/6-width StiffnessMediumLow spring slide,
+                                // which took over a second each way with the two pages side by
+                                // side on screen — the About page's "drawn twice" window in the
+                                // round-15 acceptance recording.
+                                enter = slideInHorizontally(AppMotion.pageSpec()) { direction * it },
+                                exit = slideOutHorizontally(AppMotion.pageSpec()) { direction * it },
                             ) {
                                 Box(Modifier.fillMaxSize()) {
                                     UpdatePage(updateState, updateModel, this@MainActivity,
@@ -451,17 +453,29 @@ private fun AppTab.showsAppNavigation(): Boolean = when (this) {
 }
 
 /**
- * The one page-transition language of the app (twelfth round, on the shared [AppMotion] spec;
- * recomposed opaque-first in round 15 after the round-13 acceptance recording showed the
- * fade-based composition double-exposing across the whole app):
- * switching between sibling tabs keeps the incoming page fully opaque — it only settles in
- * with a slight scale on top while the outgoing page quick-fades underneath, visible solely
- * in the thin rim the scale leaves uncovered; going deeper pushes the new page in fully
- * opaque over a parallax-shifting covered page that never fades; coming back mirrors the
- * push exactly — same spring, same travels — so a page leaves the way it came. At no moment
- * are two pages translucent at once. Depth only decides the direction semantics, never a
- * private set of numbers: depths 1/2/3 used to share one spec by accident and now share the
- * tier system by design.
+ * The one page-transition language of the app: COUI's own page switch, adopted
+ * wholesale in round 16 (the self-invented compositions of rounds 12–15 — fade
+ * cross-dissolves, then 1/6-travel spring slides with a 0.98 scale settle and a
+ * 90ms quick-fade — were rejected on device as double-exposure disasters).
+ *
+ * The reference is the COUI library itself: `NavTransitions.COUIDefault` in
+ * coui-nav, whose geometry and timing are transcribed from `Animation.COUI.
+ * Activity` (`coui_open_slide_*` / `coui_close_slide_*`), and the official
+ * example app, which switches pages with exactly that preset (AppNavHost's
+ * NavDisplay) and top-level tabs with a HorizontalPager (MainShell). Mapped
+ * onto this AnimatedContent host:
+ * - Push: the entering page slides the FULL width in from the trailing edge on
+ *   [AppMotion.pageSpec] (350ms, the COUI curve); the covered page shifts
+ *   [AppMotion.CoveredShiftFraction] (30%) toward the leading edge. Neither
+ *   page ever changes alpha. (COUI additionally dims the covered page with a
+ *   black scrim from its nav effects layer; this host has no scrim slot, so
+ *   the covered page simply stays opaque — no substitute fade is introduced.)
+ * - Pop: the exact mirror — the revealed page returns from the 30% shift
+ *   underneath (zIndex -1) while the leaving page slides the full width out.
+ * - Tab switch: the pager's geometry — the two pages sit side by side and
+ *   slide a full width together in the direction of the tab order, both fully
+ *   opaque, no scale, no fade.
+ * Depth only decides which of the three shapes applies, never private numbers.
  */
 private fun pageTransition(from: String, to: String, direction: LayoutDirection): ContentTransform {
     fun depth(key: String) = when {
@@ -474,25 +488,37 @@ private fun pageTransition(from: String, to: String, direction: LayoutDirection)
             key == "tab_${AppTab.PLAY_HISTORY.name}" || key == "tab_${AppTab.LOCAL_FAVORITES.name}" -> 1
         else -> 0
     }
+    // Bottom-bar order (AppNavigation's AppNavTabs); HISTORY shares FAVORITES'
+    // bar slot, exactly as the bar itself maps it.
+    fun tabOrder(key: String) = when (key.removePrefix("tab_")) {
+        AppTab.HOME.name -> 0
+        AppTab.CATEGORY.name -> 1
+        AppTab.FAVORITES.name, AppTab.HISTORY.name -> 2
+        AppTab.MINE.name -> 3
+        else -> 0
+    }
     val depthChange = depth(to) - depth(from)
     val end = if (direction == LayoutDirection.Ltr) 1 else -1
-    val slide = AppMotion.offsetSpring()
+    val spec = AppMotion.pageSpec()
     return when {
-        // Push: the entering page slides in fully opaque; the covered page only
-        // parallax-shifts underneath and never fades (it is covered, not dissolved).
-        depthChange > 0 -> slideInHorizontally(slide) { end * it / AppMotion.PageSlideDivisor }
-            .togetherWith(slideOutHorizontally(slide) { -end * it / AppMotion.PageParallaxDivisor })
-        // Pop, the exact mirror: the returning page slides back in underneath
-        // (zIndex -1) at the parallax travel, the leaving page slides out over it
-        // at the full travel — both opaque throughout.
-        depthChange < 0 -> slideInHorizontally(slide) { -end * it / AppMotion.PageParallaxDivisor }
-            .togetherWith(slideOutHorizontally(slide) { end * it / AppMotion.PageSlideDivisor })
+        // Push (COUI coui_open_slide_*): full-width opaque slide-in; the covered
+        // page only parallax-shifts 30% underneath, equally opaque.
+        depthChange > 0 -> slideInHorizontally(spec) { end * it }
+            .togetherWith(slideOutHorizontally(spec) { -end * (it * AppMotion.CoveredShiftFraction).roundToInt() })
+        // Pop (COUI coui_close_slide_*), the exact mirror: the revealed page
+        // slides back from the 30% covered shift underneath (zIndex -1) while
+        // the leaving page slides the full width out over it.
+        depthChange < 0 -> slideInHorizontally(spec) { -end * (it * AppMotion.CoveredShiftFraction).roundToInt() }
+            .togetherWith(slideOutHorizontally(spec) { end * it })
             .apply { targetContentZIndex = -1f }
-        // Tab switch (no direction semantics): the incoming page is opaque from
-        // frame 0 and settles from TabScaleFrom on top; the outgoing page is the
-        // only translucent layer, quick-fading in the ~1% rim the scale uncovers.
-        else -> scaleIn(AppMotion.springSpec(), initialScale = AppMotion.TabScaleFrom)
-            .togetherWith(fadeOut(AppMotion.quickFadeSpec()))
+        // Tab switch: the COUI example shell's pager geometry — adjacent pages,
+        // one full-width slide in the tab-order direction, both pages opaque
+        // from the first frame to the last, no scale settle, no fade.
+        else -> {
+            val side = if (tabOrder(to) >= tabOrder(from)) end else -end
+            slideInHorizontally(spec) { side * it }
+                .togetherWith(slideOutHorizontally(spec) { -side * it })
+        }
     }
 }
 
