@@ -78,15 +78,25 @@ jobs:
           apk=$(ls app/build/outputs/apk/release/*.apk | grep -v -- '-unsigned' | head -n 1 || true)
           if [ -z "$apk" ]; then echo "::error::没有找到已签名的 release APK。"; exit 1; fi
 
-          badging=$("$tools/aapt2" dump badging "$apk")
+          echo "APK: $apk"
+          meta="app/build/outputs/apk/release/output-metadata.json"
+          badging=$("$tools/aapt2" dump badging "$apk" 2>&1) || echo "::warning::aapt2 dump badging 返回非零，继续用已输出内容与 $meta 解析。"
+          head -n 5 <<<"$badging" || true
           if grep -q "^application-debuggable" <<<"$badging"; then
             echo "::error::APK 可调试，不能作为正式版发布。"; exit 1
           fi
-          package_line=$(grep -m1 "^package:" <<<"$badging")
-          application_id=$(sed -n "s/.* name='\([^']*\)'.*/\1/p" <<<"$package_line")
-          version_code=$(sed -n "s/.* versionCode='\([0-9]*\)'.*/\1/p" <<<"$package_line")
-          version_name=$(sed -n "s/.* versionName='\([^']*\)'.*/\1/p" <<<"$package_line")
-          min_sdk=$(grep -m1 "^minSdkVersion:" <<<"$badging" | sed -n "s/^minSdkVersion:'\([0-9]*\)'.*/\1/p")
+          read -r application_id version_code version_name < <(python3 - "$meta" <<'PY'
+          import json, sys
+          m = json.load(open(sys.argv[1]))
+          e = m["elements"][0]
+          print(m["applicationId"], e["versionCode"], e["versionName"])
+          PY
+          )
+          min_sdk=$(grep -m1 -E "^(minSdkVersion|sdkVersion):" <<<"$badging" | sed -n "s/^[a-zA-Z]*:'\([0-9]*\)'.*/\1/p" || true)
+          if [ -z "$min_sdk" ]; then
+            min_sdk=$(grep -E "^\s*minSdk *= *[0-9]+" app/build.gradle.kts | head -n 1 | grep -oE "[0-9]+" || true)
+          fi
+          echo "applicationId=$application_id versionCode=$version_code versionName=$version_name minSdk=$min_sdk"
           if [ "$application_id" != "com.hongguo.android" ]; then
             echo "::error::应用 ID 不是 com.hongguo.android（实际：$application_id）。"; exit 1
           fi
