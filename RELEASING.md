@@ -1,17 +1,32 @@
 # COUI fork 发布与在线更新
 
+> 已同步上游 [OOIUa/hongguo-android](https://github.com/OOIUa/hongguo-android) 至 `da69d7b`（v0.9.3-beta.4 + #94 观看热力图）：逻辑与新功能取上游，界面保留本 fork 的 COUI。
+
 发布仓库是 [NHXXHNWAN/hongguo-android-COUI](https://github.com/NHXXHNWAN/hongguo-android-COUI)。客户端从该仓库正式 Release 的 `latest/download/update.json` 获取清单。上游的 Release、更新清单和签名记录属于原项目。
 
 ## 构建前
 
 - 应用 ID 为 `com.hongguo.android`，最低 API 33，构建需要 JDK 21 和 Android SDK 37。
 - 分配高于此前已发布 fork 版本的 `versionCode`，并为 `versionName` 与 Git tag 使用同一个版本（例如 `0.8.7-COUI` 对应 `v0.8.7-COUI`）。构建时可用 `-PappVersionCode=…`、`-PappVersionName=…` 传入。
-- 用 fork 发布机器上的正式签名签名 APK。每次升级沿用 fork 的同一签名；不同签名的同包名 APK 无法覆盖安装。私钥保存在发布机器的仓库之外，并单独备份 keystore 和密码。`release-signing-coui.sha256` 记录本 fork 的公开证书指纹；`release-signing.sha256` 是上游的历史指纹。
+- 正式签名由 GitHub Actions 的 Release 工作流完成（见下文「自动发布」），密钥只存放在仓库 secrets 中，并由维护者在仓库之外另行备份 keystore 和密码。每次升级沿用同一签名；不同签名的同包名 APK 无法覆盖安装。`release-signing-coui.sha256` 记录本 fork 当前的公开证书指纹（自 0.9.3-beta.4-COUI 起换用新签名，0.8.8-COUI 及以前的旧签名已无法找回，旧版用户需卸载重装一次）；`release-signing.sha256` 是上游的历史指纹。
+- 钥匙库 / 钥匙密码与别名是写在 `app/build.gradle.kts` 里的固定公开值，真正需要保管的只有 keystore 文件本身。本地构建 release 时设置 `HONGGUO_KEYSTORE_FILE` 指向 keystore 即用正式签名；未设置则回落到本机 debug 签名，只能用于测试，不能发布。
 - 在实机检查手势导航与三键导航、页面转场、账号栏滚动、播放页横竖屏与画中画，并确认 APK 与对应源码一致。
 
 ## 自动构建
 
-[Android build](https://github.com/NHXXHNWAN/hongguo-android-COUI/actions/workflows/android-build.yml) 在推送到 `main`、向 `main` 提交 PR 或手动运行时，构建调试 APK 和设备测试包，并运行 JVM 单测。调试 APK 可以在该次运行的 Artifacts 下载。CI 不接触发布签名，也不会创建 Release。
+[Android build](https://github.com/NHXXHNWAN/hongguo-android-COUI/actions/workflows/android-build.yml) 在推送到 `main`、向 `main` 提交 PR 或手动运行时，构建调试 APK 和设备测试包，并运行 JVM 单测。调试 APK 可以在该次运行的 Artifacts 下载。该工作流不接触发布签名，也不会创建 Release。
+
+## 自动发布
+
+[Release](https://github.com/NHXXHNWAN/hongguo-android-COUI/actions/workflows/release.yml) 在推送 `v*` tag（例如 `v0.9.3-beta.4-COUI`，须与 `versionName` 一致）或手动运行时：
+
+1. 检查唯一的 secret `HONGGUO_KEYSTORE_BASE64`（keystore 文件的 base64），缺失就失败，不会发出 debug 签名的包；
+2. 解码 keystore 到临时目录（`HONGGUO_KEYSTORE_FILE`），构建签名的 release APK 并运行 JVM 单测；
+3. 用 `apksigner` 校验证书 SHA-256 必须等于 `release-signing-coui.sha256` 中的指纹；
+4. 以 `docs/releases/<tag>.md` 为说明生成 `update.json` 与 `SHA256SUMS`，创建 Release 并上传 `hongguo-android-<versionName>.apk`、`update.json`、`SHA256SUMS`；
+5. 无论成功与否都删除临时 keystore。
+
+默认发布为正式版（`latest`），正式通道与测试版通道都能收到；手动运行时可勾选「预发布」，只推给开启了测试版更新的用户。
 
 ## 打包
 

@@ -70,11 +70,19 @@ class AccountRepositoryTest {
         var reserveError: Exception? = null
         var afterReserve: (() -> Unit)? = null
         var reservationsError: Exception? = null
+        val cancelledReservations = mutableListOf<Pair<String, Boolean>>()
+        var completeCancellation = true
+        var afterCancellation: (() -> Unit)? = null
         override fun reserve(credentials: AccountCredentials, work: com.hongguo.account.protocol.RelatedWork) {
             reserveError?.let { throw it }
             reserved += work.series.id
             if (applyReserve) reservationsValue = reservationsValue + CloudReservation(work.series, false, 0)
             afterReserve?.invoke()
+        }
+        override fun cancelReservation(credentials: AccountCredentials, reservation: CloudReservation) {
+            cancelledReservations += reservation.itemId to reservation.online
+            if (completeCancellation) reservationsValue = reservationsValue.filterNot { it.itemId == reservation.itemId }
+            afterCancellation?.invoke()
         }
         var profileValue = CloudProfile(uid, "测试账号")
         var profileError: Exception? = null
@@ -86,6 +94,7 @@ class AccountRepositoryTest {
         var historyValue = emptyList<CloudProgress>()
         var reservationsValue = emptyList<CloudReservation>()
         var setFavoriteCalls = 0
+        val favoriteWriteCredentials = mutableListOf<AccountCredentials>()
         var uploaded = mutableListOf<CloudProgress>()
         var onProfile: (() -> Unit)? = null
         var onUpload: (() -> Unit)? = null
@@ -115,6 +124,7 @@ class AccountRepositoryTest {
             return reservationsValue.filter { it.online == online }
         }
         override fun setFavorite(credentials: AccountCredentials, id: String, add: Boolean) {
+            favoriteWriteCredentials += credentials
             beforeFavoriteWrite?.invoke(); setFavoriteCalls++; writeError?.let { throw it }
             if (applyFavorite) favoritesValue = if (add) listOf(CloudFavorite(series, 1700000000000)) else emptyList()
         }
@@ -151,6 +161,19 @@ class AccountRepositoryTest {
     private fun signedStore(cache: AccountCache = AccountCache()) = MemoryStore(AccountDisk(credentials, CloudProfile(uid, "测试账号"), mapOf(uid to cache)))
 
     private val upcomingWork get() = com.hongguo.account.protocol.RelatedWork(series, "第2季", true, 2)
+
+    @Test fun restoredSmsSessionKeepsItsOriginalDeviceForCloudWrites() = runTest {
+        val previous = credentials.copy(deviceId = "7600000000000000001", installId = "7700000000000000001",
+            source = AccountCredentialSource.APP)
+        val store = signedStore().apply { value = value.copy(credentials = previous) }
+        val api = Gateway()
+        val repo = repository(store, api); runCurrent()
+        assertEquals(listOf(previous), api.profileCredentials)
+        repo.setFavorite(card, add = true)
+        runCurrent()
+        assertEquals(listOf(previous), api.favoriteWriteCredentials)
+        assertEquals(previous, store.value.credentials)
+    }
 
     @Test fun refreshLoadsLikesStatsAndMergesWatchRecords() = runTest {
         val api = Gateway(); val other = Series("7000000000000000009", "另一部")
@@ -205,6 +228,80 @@ class AccountRepositoryTest {
         val repo = repository(signedStore(), api); runCurrent()
         repo.reserve(upcomingWork, repo.ownerKey); runCurrent()
         assertTrue(api.reserved.isEmpty())
+    }
+
+    @Test fun cancellingAListedWorkUsesItsRawReservationIdentityAndRefreshesTheShelf() = runTest {
+        val itemId = "7500000000000000001"
+        val api = Gateway().apply { reservationsValue = listOf(CloudReservation(series, true, 0, itemId = itemId)) }
+        val store = signedStore(AccountCache(reservations = listOf(LibraryEntry(card))))
+        val repo = repository(store, api); runCurrent()
+
+        repo.cancelReservation(card, repo.ownerKey)
+        repo.cancelReservation(card, repo.ownerKey)
+        runCurrent()
+
+        assertEquals(listOf(itemId to true), api.cancelledReservations)
+        assertTrue(repo.state.value.reservations.isEmpty())
+        assertTrue(repo.state.value.reservationOnlineIds.isEmpty())
+        assertTrue(repo.state.value.reservationItemIds.isEmpty())
+        assertTrue(repo.state.value.reservationBusyIds.isEmpty())
+        assertEquals("已确认云端取消预约成功", repo.state.value.reservationResult?.message)
+        assertTrue(store.value.accounts.getValue(uid).reservations.isEmpty())
+    }
+
+    @Test fun aReservationThatMovesToTheOnlineListIsNotConfirmedCancelled() = runTest {
+        val itemId = "7500000000000000001"
+        val upcoming = series.copy(id = "reservation:$itemId")
+        val api = Gateway().apply {
+            reservationsValue = listOf(CloudReservation(upcoming, false, 0, itemId = itemId))
+            afterCancellation = { reservationsValue = listOf(CloudReservation(series, true, 0, itemId = itemId)) }
+        }
+        val repo = repository(signedStore(), api); runCurrent()
+
+        repo.cancelReservation(card.copy(id = upcoming.id), repo.ownerKey); runCurrent()
+
+        assertEquals(listOf(itemId to false), api.cancelledReservations)
+        assertEquals(series.id, repo.state.value.reservations.single().card.id)
+        assertTrue(repo.state.value.reservationResult!!.message.contains("未确认"))
+    }
+
+    @Test fun cancellationFindsTheSameItemWhenTheSeriesIdChangesBeforeTheWrite() = runTest {
+        val itemId = "7500000000000000001"
+        val api = Gateway().apply { reservationsValue = listOf(CloudReservation(series, false, 0, itemId = itemId)) }
+        val repo = repository(signedStore(), api); runCurrent()
+        val onlineSeries = series.copy(id = "7300000000000000002")
+        api.reservationsValue = listOf(CloudReservation(onlineSeries, true, 0, itemId = itemId))
+
+        repo.cancelReservation(card, repo.ownerKey); runCurrent()
+
+        assertEquals(listOf(itemId to true), api.cancelledReservations)
+        assertTrue(repo.state.value.reservations.isEmpty())
+        assertEquals("已确认云端取消预约成功", repo.state.value.reservationResult?.message)
+    }
+
+    @Test fun missingRawReservationIdPreventsASpeculativeWrite() = runTest {
+        val api = Gateway().apply { reservationsValue = listOf(CloudReservation(series, false, 0)) }
+        val repo = repository(signedStore(), api); runCurrent()
+
+        repo.cancelReservation(card, repo.ownerKey); runCurrent()
+
+        assertTrue(api.cancelledReservations.isEmpty())
+        assertEquals(series.id, repo.state.value.reservations.single().card.id)
+        assertTrue(repo.state.value.reservationResult!!.message.contains("编号"))
+    }
+
+    @Test fun cancellationDoesNotClearTheShelfWhenReadbackFails() = runTest {
+        val api = Gateway().apply {
+            reservationsValue = listOf(CloudReservation(series, false, 0, itemId = "7500000000000000001"))
+            afterCancellation = { reservationsError = IOException("page failed") }
+        }
+        val repo = repository(signedStore(), api); runCurrent()
+
+        repo.cancelReservation(card, repo.ownerKey); runCurrent()
+
+        assertEquals(1, api.cancelledReservations.size)
+        assertEquals(series.id, repo.state.value.reservations.single().card.id)
+        assertTrue(repo.state.value.reservationResult!!.message.contains("不确定"))
     }
 
     @Test fun refusedReadAfterAcknowledgedReservationDoesNotClaimTheWriteWasRefused() = runTest {
@@ -642,6 +739,7 @@ class AccountRepositoryTest {
         val repo = repository(store, api); runCurrent()
         repo.completeWebLogin("sessionid=opaque-fixture"); runCurrent()
         assertEquals(AccountSessionStatus.LOGGED_IN, repo.state.value.sessionStatus)
+        assertNull(repo.state.value.message)
         assertEquals(opaque, store.value.profile?.id)
         val restartedStore = MemoryStore(AccountDiskCodec.decode(AccountDiskCodec.encode(store.value)))
         val restarted = repository(restartedStore, api); runCurrent()
@@ -796,10 +894,44 @@ class AccountRepositoryTest {
     @Test fun favoriteCodeZeroWithoutShelfChangeRemainsUnconfirmed() = runTest {
         val store = signedStore(); val api = Gateway().apply { applyFavorite = false }
         val repo = repository(store, api); runCurrent()
-        repo.setFavorite(card, true, repo.ownerKey); runCurrent()
+        repo.setFavorite(card, true, repo.ownerKey); advanceTimeBy(700); runCurrent()
         assertTrue(repo.state.value.favorites.isEmpty())
         assertTrue(card.id in repo.state.value.favoriteUncertainIds)
         assertEquals(1, api.setFavoriteCalls)
+    }
+
+    @Test fun favoriteBusinessRefusalClearsUncertainGuardAndReportsCode() = runTest {
+        val store = signedStore()
+        val api = Gateway().apply {
+            writeError = AccountProtocolException("账号接口不可用（错误码 101144）", errorCode = 101144, businessRefusal = true)
+        }
+        val repo = repository(store, api); runCurrent()
+        repo.setFavorite(card, true, repo.ownerKey); runCurrent()
+        assertEquals(1, api.setFavoriteCalls)
+        assertFalse(card.id in repo.state.value.favoriteUncertainIds)
+        assertTrue(repo.state.value.message.orEmpty().contains("101144"))
+    }
+
+    @Test fun favoriteConfirmsAfterBriefPropagationDelayWithoutReplayingWrite() = runTest {
+        val store = signedStore()
+        var readsAfterWrite = 0
+        val api = Gateway().apply { applyFavorite = false }
+        val repo = repository(store, api); runCurrent()
+        api.beforeFavoriteWrite = {
+            api.beforeFavoriteReadReturn = {
+                readsAfterWrite++
+                if (readsAfterWrite == 1) {
+                    // First read-back returns empty snapshot; propagate before the 600ms recheck read.
+                    api.favoritesValue = listOf(CloudFavorite(Series(card.id, card.title, card.cover), 1700000000123))
+                }
+            }
+        }
+        repo.setFavorite(card, true, repo.ownerKey)
+        advanceTimeBy(700); runCurrent()
+        assertEquals(1, api.setFavoriteCalls)
+        assertTrue(repo.state.value.favorites.any { it.card.id == card.id })
+        assertFalse(card.id in repo.state.value.favoriteUncertainIds)
+        assertEquals("已收藏", repo.state.value.message)
     }
 
     @Test fun confirmedFavoriteWithPartialMetadataKeepsItsTitleAndPosterAfterRefresh() = runTest {
@@ -882,5 +1014,13 @@ class AccountRepositoryTest {
         assertEquals(1, login.polls)
         advanceTimeBy(30000); runCurrent()
         assertEquals(1, login.polls)
+    }
+
+    @Test fun internationalPhoneNumberCanSendSms() = runTest {
+        val login = Login()
+        val repo = repository(MemoryStore(), Gateway(), login); runCurrent()
+        repo.sendSms("+852 91234567"); runCurrent()
+        assertEquals(1, login.sends)
+        assertEquals(PhoneStep.CODE_SENT, repo.state.value.phoneStep)
     }
 }

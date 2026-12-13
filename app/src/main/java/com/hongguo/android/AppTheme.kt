@@ -1,5 +1,6 @@
 package com.hongguo.android
 
+import io.github.suqi8.coui.kmp.anim.COUIEaseEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,6 +30,8 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.PlatformTextStyle
@@ -40,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toDrawable
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.theme.COUIThemeColor
+import io.github.suqi8.coui.kmp.theme.COUIThemeColors
 import io.github.suqi8.coui.kmp.theme.ColorSchemeMode
 import io.github.suqi8.coui.kmp.theme.Colors
 import io.github.suqi8.coui.kmp.theme.ThemeController
@@ -92,6 +97,102 @@ internal object ThemePreferences {
     const val DARK_FOLLOWS_SYSTEM = "theme_dark_follows_system"
     /** 跟随系统, 浅色 or 深色; absent until the user picks one, so each layout keeps its natural look. */
     const val MODE = "theme_mode"
+    /** 片单页顶部「收藏 / 历史」标签顺序；首位同时决定进入片单时的默认标签。 */
+    const val LIBRARY_TAB_ORDER = "library_tab_order"
+    /** 主题色（第二十七轮）：[ThemeAccent.key]；没有存过就是默认蓝。 */
+    const val ACCENT = "theme_accent"
+}
+
+/**
+ * 主题色（COUI 第二十七轮）。照 COUI 的做法实现：每个预设色就是 COUI 官方的一个主题色族
+ * [COUIThemeColor]（coui-ui `theme/COUIThemeColor.kt` 的 [COUIThemeColors]，对应 ColorOS 的
+ * `Theme.COUI.<Color>` / `COUIOverlay.Theme.*`），交给 `ThemeController(themeColor = …)`，
+ * 由 COUI 的 `Colors.withThemeColor` 一次换掉 primary 以及所有跟着主题色走的槽位
+ * （secondary、disable、focus、primaryText、labelTheme、link、containerTheme…），
+ * 中性色和背景不动，浅色 / 深色各用该色族自己的一套色值。
+ *
+ * [DYNAMIC]「跟随系统」取系统壁纸取色 / 系统主题色（Android 12+ 的 system_accent1 色板，
+ * ColorOS 的「主题色」设置也写进这里），再用 COUI 自带的 [COUIThemeColor.fromColor]
+ * 生成色族（COUI 单色预设 `COUIOverlay.Theme.Single.*` 的同一套派生规则）。
+ *
+ * key 会持久化到用户设备，已有的 key 不能改名。
+ */
+enum class ThemeAccent(val key: String, val label: String, val family: COUIThemeColor?) {
+    DYNAMIC("dynamic", "跟随系统", null),
+    BLUE("blue", "默认蓝", COUIThemeColors.Blue),
+    GREEN("green", "绿色", COUIThemeColors.Green),
+    RED("red", "红色", COUIThemeColors.Red),
+    ORANGE("orange", "橙色", COUIThemeColors.Orange),
+    YELLOW("yellow", "黄色", COUIThemeColors.Yellow),
+    PURPLE("purple", "紫色", COUIThemeColors.SingleEighth),
+    PINK("pink", "品红", COUIThemeColors.RedThird);
+
+    companion object {
+        /** 没存过或存了已删除的值都回到默认蓝，老用户升级后观感不变。 */
+        fun fromKey(key: String?): ThemeAccent = entries.firstOrNull { it.key == key } ?: BLUE
+
+        /** 从 "hongguo_local" 读出已存的主题色。 */
+        fun read(preferences: android.content.SharedPreferences): ThemeAccent =
+            fromKey(preferences.getString(ThemePreferences.ACCENT, null))
+
+        /** 存主题色（同步 commit 不需要：和其它外观设置一样走 apply）。 */
+        fun write(preferences: android.content.SharedPreferences, accent: ThemeAccent) {
+            preferences.edit().putString(ThemePreferences.ACCENT, accent.key).apply()
+        }
+    }
+}
+
+/**
+ * 解析出要交给 COUI 的主题色族。[BLUE] 返回 null：COUI 的默认配色本来就是 Theme.COUI.Blue，
+ * 不加覆盖层，和第二十六轮之前逐像素一致。[ThemeAccent.DYNAMIC] 用 [systemAccentLight] /
+ * [systemAccentDark]（系统色板读不到时传 null）派生，读不到就退回默认蓝。
+ */
+internal fun ThemeAccent.resolveFamily(systemAccentLight: Color?, systemAccentDark: Color?): COUIThemeColor? = when (this) {
+    ThemeAccent.BLUE -> null
+    ThemeAccent.DYNAMIC -> if (systemAccentLight != null) COUIThemeColor.fromColor(systemAccentLight, systemAccentDark ?: systemAccentLight) else null
+    else -> family
+}
+
+/**
+ * 当前生效的主题色族，在 MainActivity 顶层提供一次；所有嵌套的 [HongguoTheme]（播放器、沉浸暗场、
+ * 宽屏两栏）都读它，所以一处设置全应用生效。TV 不提供，保持默认蓝。
+ */
+internal val LocalThemeAccent = staticCompositionLocalOf<COUIThemeColor?> { null }
+
+/**
+ * 把 [accent] 解析成 COUI 色族，只在主题色或系统配置（换壁纸取色、深浅色会触发）变化时重算一次，
+ * 平时重组不做任何读取。系统色板：浅色取 system_accent1_600、深色取 system_accent1_200，
+ * 就是 Android 动态色给 primary 用的两档（Material dynamicLight/DarkColorScheme 的 primary）。
+ */
+@Composable
+internal fun rememberThemeAccentFamily(accent: ThemeAccent): COUIThemeColor? {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    return remember(accent, configuration) {
+        if (accent != ThemeAccent.DYNAMIC) accent.resolveFamily(null, null) else {
+            val light = runCatching { Color(context.getColor(android.R.color.system_accent1_600)) }.getOrNull()
+            val dark = runCatching { Color(context.getColor(android.R.color.system_accent1_200)) }.getOrNull()
+            accent.resolveFamily(light, dark)
+        }
+    }
+}
+
+/** 片单页顶部「收藏 / 历史」标签的先后顺序；首位同时作为进入片单页时的默认标签。 */
+enum class LibraryTabOrder(val key: String, val tabs: List<AppTab>) {
+    FAVORITES_FIRST("favorites_first", listOf(AppTab.FAVORITES, AppTab.HISTORY)),
+    HISTORY_FIRST("history_first", listOf(AppTab.HISTORY, AppTab.FAVORITES));
+
+    val defaultTab: AppTab get() = tabs.first()
+
+    fun indexOf(tab: AppTab): Int = tabs.indexOf(tab).takeIf { it >= 0 } ?: 0
+
+    fun tabAt(index: Int): AppTab = tabs[index.coerceIn(0, tabs.lastIndex)]
+
+    fun toggled(): LibraryTabOrder = if (this == FAVORITES_FIRST) HISTORY_FIRST else FAVORITES_FIRST
+
+    companion object {
+        fun fromKey(key: String?): LibraryTabOrder = entries.firstOrNull { it.key == key } ?: FAVORITES_FIRST
+    }
 }
 
 /** Every color the screens read. Screens use the named accessors below instead of literal colors. */
@@ -348,9 +449,12 @@ internal fun HongguoTheme(style: AppThemeStyle = AppThemeStyle.WARM, dark: Boole
                           windowDark: Boolean = dark, statusBarOverPicture: Boolean = false, applyToWindow: Boolean = true,
                           content: @Composable () -> Unit) {
     val couiMode = if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light
-    // ThemeController is immutable: a mode change rebuilds it (COUI skill rule).
-    val couiController = remember(couiMode) {
-        ThemeController(colorSchemeMode = couiMode)
+    // 第二十七轮：主题色族交给 COUI 的 ThemeController(themeColor = …)，由 COUI 自己的
+    // Colors.withThemeColor 应用（coui-ui ThemeController.kt:236–243）。
+    val accent = LocalThemeAccent.current
+    // ThemeController is immutable: a mode or theme-color change rebuilds it (COUI skill rule).
+    val couiController = remember(couiMode, accent) {
+        ThemeController(colorSchemeMode = couiMode, themeColor = accent)
     }
     COUITheme(couiController) {
         val couiColors = COUITheme.colorScheme
@@ -435,7 +539,7 @@ private fun nativeStyle(fontFamily: FontFamily, fontSize: TextUnit, lineHeight: 
 internal fun Modifier.quietSelectable(selected: Boolean, role: Role = Role.Tab, onClick: () -> Unit): Modifier = composed {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val dim by animateFloatAsState(if (pressed) .55f else 1f, tween(if (pressed) 60 else 160), label = "tab_press")
+    val dim by animateFloatAsState(if (pressed) .55f else 1f, tween(if (pressed) 60 else 160, easing = COUIEaseEasing), label = "tab_press") // 动画第六轮：曲线改 COUIEase；按下 60ms 要跟手，COUI 无对应时长
     this.selectable(selected = selected, interactionSource = source, indication = null, role = role, onClick = onClick)
         .graphicsLayer { alpha = dim }
 }

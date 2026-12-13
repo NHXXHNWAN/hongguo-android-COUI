@@ -6,6 +6,9 @@ import android.view.ViewGroup
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -92,7 +95,8 @@ class VerticalPlayerFlowTest {
         compose.runOnIdle { pausedPosition = first.currentPosition }
         compose.onNodeWithTag("player_speed").performClick()
         captureScreenshot("qa-player-speed-sheet.png")
-        compose.onNodeWithTag("player_speed_1.5").performClick()
+        // COUI 弹出列表的行没有 testTag：在倍速列表里按文字点 1.5×。
+        compose.onNode(hasText("1.5×") and hasAnyAncestor(hasTestTag("player_speed_list")), useUnmergedTree = true).performClick()
         compose.waitUntil(5_000) {
             var applied = false
             compose.runOnIdle {

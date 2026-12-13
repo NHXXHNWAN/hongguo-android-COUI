@@ -51,14 +51,86 @@ class CacheStorageAndUpdateNotesTest {
         )
         assertEquals(2, grouped.size)
         assertEquals("新增", grouped[0].title)
-        assertEquals(listOf("支持存储设置缓存清理", "优化「我的」页面布局"), grouped[0].items)
+        assertEquals(
+            listOf(
+                ReleaseNoteBlock.Bullet(listOf(ReleaseNoteSpan("支持存储设置缓存清理"))),
+                ReleaseNoteBlock.Bullet(listOf(ReleaseNoteSpan("优化「我的」页面布局"))),
+            ),
+            grouped[0].blocks,
+        )
         assertEquals("修复", grouped[1].title)
-        assertEquals(listOf("修复线路切换问题"), grouped[1].items)
+        assertEquals(
+            listOf(ReleaseNoteBlock.Bullet(listOf(ReleaseNoteSpan("修复线路切换问题")))),
+            grouped[1].blocks,
+        )
 
         val plain = parseUpdateNotes("第一条说明\n第二条说明")
         assertEquals(1, plain.size)
         assertEquals(null, plain[0].title)
-        assertEquals(listOf("第一条说明", "第二条说明"), plain[0].items)
+        assertEquals(
+            listOf(
+                ReleaseNoteBlock.Paragraph(listOf(ReleaseNoteSpan("第一条说明"))),
+                ReleaseNoteBlock.Paragraph(listOf(ReleaseNoteSpan("第二条说明"))),
+            ),
+            plain[0].blocks,
+        )
+    }
+
+    @Test
+    fun parseUpdateNotesParsesRealReleaseMarkdownWithoutLiteralRule() {
+        // Structurally byte-faithful to the v0.8.8-COUI manifest notes
+        // (docs/releases/v0.8.8-COUI.md), condensed to one bullet per section:
+        // an H1 document title, ## sections, bullets, a **bold** run, and the
+        // trailing --- rule + sign-off paragraph.
+        val parsed = parseUpdateNotes(
+            """
+            # 红果独立版 COUI 更新日志
+
+            ## 新增
+            - 「关于软件」与「软件更新」合并为一页。
+
+            ## 修复
+            - 修复**状态胶囊**双层边框的问题。
+
+            ## 优化
+            - 全 App 顶栏按钮统一为 COUI 库默认尺寸。
+
+            ---
+
+            适用于 Android 13 及以上。
+            """.trimIndent(),
+        )
+        assertEquals(listOf("新增", "修复", "优化"), parsed.map { it.title })
+        val fixBullet = parsed[1].blocks.single() as ReleaseNoteBlock.Bullet
+        assertEquals(
+            listOf(ReleaseNoteSpan("修复"), ReleaseNoteSpan("状态胶囊", bold = true), ReleaseNoteSpan("双层边框的问题。")),
+            fixBullet.spans,
+        )
+        val lastBlocks = parsed[2].blocks
+        assertEquals(3, lastBlocks.size)
+        assertEquals(ReleaseNoteBlock.Divider, lastBlocks[1])
+        assertTrue(lastBlocks[2] is ReleaseNoteBlock.Paragraph)
+        val allText = parsed.flatMap { it.blocks }.flatMap { block ->
+            when (block) {
+                is ReleaseNoteBlock.Paragraph -> block.spans
+                is ReleaseNoteBlock.Bullet -> block.spans
+                ReleaseNoteBlock.Divider -> emptyList()
+            }
+        }.joinToString("") { it.text }
+        assertTrue("The --- rule must never survive as text", "---" !in allText && "——" !in allText)
+    }
+
+    @Test
+    fun parseNoteSpansHandlesBoldAndUnmatchedMarkers() {
+        assertEquals(listOf(ReleaseNoteSpan("abc")), parseNoteSpans("abc"))
+        assertEquals(
+            listOf(ReleaseNoteSpan("a "), ReleaseNoteSpan("b", bold = true), ReleaseNoteSpan(" c")),
+            parseNoteSpans("a **b** c"),
+        )
+        assertEquals(
+            listOf(ReleaseNoteSpan("a "), ReleaseNoteSpan("**b")),
+            parseNoteSpans("a **b"),
+        )
     }
 
     @Test

@@ -1,5 +1,9 @@
 package com.hongguo.android
 
+import io.github.suqi8.coui.kmp.anim.COUIEaseEasing
+import io.github.suqi8.coui.kmp.anim.couiSpring
+import androidx.compose.animation.core.animateFloatAsState
+import com.hongguo.android.ui.AppMotion
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -10,19 +14,38 @@ import android.os.BatteryManager
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
+import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
@@ -34,26 +57,46 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.text.SimpleDateFormat
@@ -61,11 +104,13 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
-/** Configurable action for left or right vertical swipe during landscape full-screen playback. */
+/** Configurable action for a vertical swipe in a landscape full-screen region. */
 enum class LandscapeVerticalGesture(val key: String, val label: String) {
     BRIGHTNESS("brightness", "调节亮度"),
     VOLUME("volume", "调节音量"),
+    SWITCH_EPISODE("switch_episode", "切换剧集"),
     NONE("none", "关闭");
 
     companion object {
@@ -90,21 +135,36 @@ data class PlayerGestureSettings(
     val leftVertical: LandscapeVerticalGesture = LandscapeVerticalGesture.BRIGHTNESS,
     val rightVertical: LandscapeVerticalGesture = LandscapeVerticalGesture.VOLUME,
     val horizontal: LandscapeHorizontalGesture = LandscapeHorizontalGesture.SEEK,
+    val middleVertical: LandscapeVerticalGesture = LandscapeVerticalGesture.SWITCH_EPISODE,
 ) {
     val hasAnyEnabled: Boolean
         get() = leftVertical != LandscapeVerticalGesture.NONE ||
+            middleVertical != LandscapeVerticalGesture.NONE ||
             rightVertical != LandscapeVerticalGesture.NONE ||
             horizontal != LandscapeHorizontalGesture.NONE
 
     companion object {
         internal const val PREF_LEFT_VERTICAL = "player_gesture_left_vertical"
+        internal const val PREF_MIDDLE_VERTICAL = "player_gesture_middle_vertical"
         internal const val PREF_RIGHT_VERTICAL = "player_gesture_right_vertical"
         internal const val PREF_HORIZONTAL = "player_gesture_horizontal"
+
+        internal fun fromStored(left: String?, right: String?, horizontal: String?, middle: String?): PlayerGestureSettings {
+            val defaults = PlayerGestureSettings()
+            val disabled = LandscapeVerticalGesture.NONE
+            val middleDefault = if (left == disabled.key && right == disabled.key) disabled else defaults.middleVertical
+            return PlayerGestureSettings(
+                leftVertical = LandscapeVerticalGesture.fromKey(left, defaults.leftVertical),
+                rightVertical = LandscapeVerticalGesture.fromKey(right, defaults.rightVertical),
+                horizontal = LandscapeHorizontalGesture.fromKey(horizontal, defaults.horizontal),
+                middleVertical = LandscapeVerticalGesture.fromKey(middle, middleDefault),
+            )
+        }
     }
 }
 
 /** Active landscape drag gesture kind once direction is locked. */
-internal enum class LandscapeGestureKind { BRIGHTNESS, VOLUME, HORIZONTAL_SEEK }
+internal enum class LandscapeGestureKind { BRIGHTNESS, VOLUME, SWITCH_EPISODE, HORIZONTAL_SEEK }
 
 /** Lifecycle phases for a vertical landscape gesture (brightness or volume). */
 internal enum class LandscapeDragPhase { START, MOVE, END, CANCEL }
@@ -127,8 +187,8 @@ internal fun landscapeGestureMayStart(
     downY >= topEdge && downY <= height - bottomEdge
 
 /**
- * Decides which landscape gesture owns a drag past touch slop, based on dominant axis and starting half.
- * Returns null when the configured action for that direction/side is NONE.
+ * Chooses the action from the dominant axis and the third of the screen where the drag started.
+ * Horizontal drags use their own setting across all three regions.
  */
 internal fun resolveLandscapeGestureKind(
     downX: Float,
@@ -139,10 +199,16 @@ internal fun resolveLandscapeGestureKind(
 ): LandscapeGestureKind? {
     if (width <= 0f) return null
     return if (abs(dy) >= abs(dx)) {
-        val action = if (downX < width * 0.5f) settings.leftVertical else settings.rightVertical
+        val third = width / 3f
+        val action = when {
+            downX < third -> settings.leftVertical
+            downX < third * 2f -> settings.middleVertical
+            else -> settings.rightVertical
+        }
         when (action) {
             LandscapeVerticalGesture.BRIGHTNESS -> LandscapeGestureKind.BRIGHTNESS
             LandscapeVerticalGesture.VOLUME -> LandscapeGestureKind.VOLUME
+            LandscapeVerticalGesture.SWITCH_EPISODE -> LandscapeGestureKind.SWITCH_EPISODE
             LandscapeVerticalGesture.NONE -> null
         }
     } else {
@@ -150,6 +216,18 @@ internal fun resolveLandscapeGestureKind(
             LandscapeHorizontalGesture.SEEK -> LandscapeGestureKind.HORIZONTAL_SEEK
             LandscapeHorizontalGesture.NONE -> null
         }
+    }
+}
+
+/** Match iOS: project the swipe 180 ms ahead and require 30% of the screen height. */
+internal fun landscapeEpisodeDirection(translation: Float, velocity: Float, height: Float): Int {
+    if (height <= 0f) return 0
+    val projected = translation + velocity * 0.18f
+    val threshold = height * 3f / 10f
+    return when {
+        projected <= -threshold -> 1
+        projected >= threshold -> -1
+        else -> 0
     }
 }
 
@@ -296,6 +374,548 @@ internal fun rememberPlayerVolumeController(): PlayerVolumeController {
     return remember(context) { PlayerVolumeController(context) }
 }
 
+/**
+ * Maps an incremental vertical finger movement [deltaY] (negative = upward) while holding a level button
+ * into the next clamped level in [0, 1], eliminating dead zones when reversing direction at 0% or 100%.
+ */
+internal fun adjustedButtonDragLevel(currentLevel: Float, deltaY: Float, spanPx: Float): Float {
+    val safeSpan = spanPx.coerceAtLeast(1f)
+    return (currentLevel.coerceIn(0f, 1f) - deltaY / safeSpan).coerceIn(0f, 1f)
+}
+
+/** Maps a touch Y coordinate inside an open vertical slider track (top = 100%, bottom = 0%) into [0, 1]. */
+internal fun levelFromVerticalTrackPosition(touchY: Float, trackHeightPx: Float): Float {
+    if (trackHeightPx <= 0f) return 0f
+    return (1f - touchY / trackHeightPx).coerceIn(0f, 1f)
+}
+
+/** Soft asymptotic rubber-band offset when dragging past 0% or 100%. */
+internal fun dampedOverdragOffsetPx(overdragPx: Float, maxVisualPx: Float): Float {
+    if (overdragPx == 0f || maxVisualPx <= 0f) return 0f
+    val magnitude = abs(overdragPx)
+    return sign(overdragPx) * maxVisualPx * (1f - 1f / (1f + magnitude / (maxVisualPx * 4f)))
+}
+
+internal fun levelControlIcon(control: PlayerLevelControl, level: Float, active: Boolean): ImageVector =
+    when (control) {
+        // COUI 第二十二轮：COUI 2.1.0 没有亮度（太阳）图标，与横屏手势 HUD（landscapeGestureIcon）一致改用
+        // COUIIcons.Tune。音量只有 VolumeUp / VolumeOff，没有「低音量」档，低于 50% 也显示 VolumeUp。
+        PlayerLevelControl.BRIGHTNESS -> COUIIcons.Tune
+        PlayerLevelControl.VOLUME -> if (!active) {
+            COUIIcons.VolumeUp
+        } else {
+            val percent = (level.coerceIn(0f, 1f) * 100f).roundToInt()
+            if (percent == 0) COUIIcons.VolumeOff else COUIIcons.VolumeUp
+        }
+    }
+
+internal enum class PlayerLevelControl(val label: String, val tag: String) {
+    BRIGHTNESS("亮度", "player_brightness"),
+    VOLUME("音量", "player_volume"),
+}
+
+private const val LevelButtonHoldExpandDelayMillis = 180L
+private val LevelButtonDragSpanDp = 140.dp
+private val LevelControlsContainerHeightDp = 172.dp
+private val LevelCollapsedCapsuleDp = 38.dp
+private val LevelExpandedCapsuleWidthDp = 46.dp
+private val LevelExpandedCapsuleHeightDp = 164.dp
+
+private enum class LevelButtonPhase1 { TAP, DRAGGING, CANCELLED }
+
+@Composable
+internal fun PlayerLevelControls(
+    openControl: PlayerLevelControl?,
+    level: Float,
+    holdingControl: PlayerLevelControl?,
+    onToggle: (PlayerLevelControl) -> Unit,
+    onHoldStart: (PlayerLevelControl) -> Float,
+    onLevelChange: (PlayerLevelControl, Float) -> Unit,
+    onHoldEnd: (PlayerLevelControl, didDrag: Boolean, wasOpenAtDown: Boolean) -> Unit,
+    onPressingChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(LevelControlsContainerHeightDp)
+            .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal))
+            .padding(horizontal = 12.dp),
+    ) {
+        PlayerLevelSideControl(
+            control = PlayerLevelControl.BRIGHTNESS,
+            isStart = true,
+            expanded = openControl == PlayerLevelControl.BRIGHTNESS,
+            holding = holdingControl == PlayerLevelControl.BRIGHTNESS,
+            level = level,
+            onToggle = onToggle,
+            onHoldStart = onHoldStart,
+            onLevelChange = onLevelChange,
+            onHoldEnd = onHoldEnd,
+            onPressingChange = onPressingChange,
+            modifier = Modifier.align(Alignment.TopStart),
+        )
+        PlayerLevelSideControl(
+            control = PlayerLevelControl.VOLUME,
+            isStart = false,
+            expanded = openControl == PlayerLevelControl.VOLUME,
+            holding = holdingControl == PlayerLevelControl.VOLUME,
+            level = level,
+            onToggle = onToggle,
+            onHoldStart = onHoldStart,
+            onLevelChange = onLevelChange,
+            onHoldEnd = onHoldEnd,
+            onPressingChange = onPressingChange,
+            modifier = Modifier.align(Alignment.TopEnd),
+        )
+    }
+}
+
+@Composable
+private fun PlayerLevelSideControl(
+    control: PlayerLevelControl,
+    isStart: Boolean,
+    expanded: Boolean,
+    holding: Boolean,
+    level: Float,
+    onToggle: (PlayerLevelControl) -> Unit,
+    onHoldStart: (PlayerLevelControl) -> Float,
+    onLevelChange: (PlayerLevelControl, Float) -> Unit,
+    onHoldEnd: (PlayerLevelControl, didDrag: Boolean, wasOpenAtDown: Boolean) -> Unit,
+    onPressingChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    var buttonPressed by remember(control) { mutableStateOf(false) }
+    var trackDragging by remember(control) { mutableStateOf(false) }
+    var rawOverdragPx by remember(control) { mutableFloatStateOf(0f) }
+    // Cache this side's own level so switching directly from Brightness to Volume never flashes the
+    // other side's value while this capsule finishes its collapse animation.
+    var cachedLevel by remember(control) { mutableFloatStateOf(level.coerceIn(0f, 1f)) }
+    if (expanded) cachedLevel = level.coerceIn(0f, 1f)
+
+    val latestExpanded by rememberUpdatedState(expanded)
+    val latestLevel by rememberUpdatedState(cachedLevel)
+    val latestOnToggle by rememberUpdatedState(onToggle)
+    val latestOnHoldStart by rememberUpdatedState(onHoldStart)
+    val latestOnLevelChange by rememberUpdatedState(onLevelChange)
+    val latestOnHoldEnd by rememberUpdatedState(onHoldEnd)
+    val latestOnPressingChange by rememberUpdatedState(onPressingChange)
+
+    val activelyAdjusting = holding || trackDragging
+    val expandProgress by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        // COUI 第二十二轮：手调弹簧换成 COUI 弹簧规范——展开 couiSpring(0.3, 0.2)（AppMotion.microSpring 同族的轻回弹），
+        // 收起 couiSpring(0.3, 0)（AppMotion.springSpec 同值、无回弹）。
+        animationSpec = if (expanded) {
+            couiSpring(response = 0.3f, bounce = 0.2f, visibilityThreshold = 0.002f)
+        } else {
+            couiSpring(response = AppMotion.SpringResponse, bounce = AppMotion.SpringBounce, visibilityThreshold = 0.002f)
+        },
+        label = "${control.tag}_expand",
+    )
+    val clampedExpand = expandProgress.coerceIn(0f, 1f)
+    val displayedLevel by animateFloatAsState(
+        targetValue = cachedLevel.coerceIn(0f, 1f),
+        animationSpec = if (activelyAdjusting) {
+            snap()
+        } else {
+            // 拖动 / 长按时仍 snap() 跟手；松手后的跟随用 COUI 跟随弹簧（AppMotion.followSpringSpec 同值 0.2 / 0）。
+            couiSpring(response = 0.2f, bounce = 0f, visibilityThreshold = 0.002f)
+        },
+        label = "${control.tag}_level",
+    )
+    val pressScale by animateFloatAsState(
+        targetValue = when {
+            holding -> 1.03f
+            buttonPressed && !expanded -> 0.91f
+            else -> 1f
+        },
+        // COUI 按压缩放（coui-ui effect/COUIPressScale.kt 的 jelly 弹簧，圆形按钮）：按下 couiSpring(0.25, 0)，
+        // 松开回弹 couiSpring(0.5, 0.6)；长按放大到 1.03 用 COUI 微弹簧。
+        animationSpec = when {
+            holding -> couiSpring(response = 0.35f, bounce = 0.2f, visibilityThreshold = 0.002f)
+            buttonPressed && !expanded -> couiSpring(response = 0.25f, bounce = 0f, visibilityThreshold = 0.001f)
+            else -> couiSpring(response = 0.5f, bounce = 0.6f, visibilityThreshold = 0.0001f)
+        },
+        label = "${control.tag}_press_scale",
+    )
+    val animatedOverdragPx by animateFloatAsState(
+        targetValue = rawOverdragPx,
+        animationSpec = if (holding) snap() else AppMotion.microSpringSpec(),
+        label = "${control.tag}_overdrag",
+    )
+    val maxOverdragVisualPx = remember(density) { with(density) { 4.dp.toPx() } }
+    val overdragVisualPx = dampedOverdragOffsetPx(animatedOverdragPx, maxOverdragVisualPx)
+    val trackWidthDp by animateDpAsState(
+        targetValue = if (activelyAdjusting) 14.dp else 10.dp,
+        animationSpec = AppMotion.springSpec(),
+        label = "${control.tag}_track_width",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (expanded || buttonPressed) Orange else Color.White,
+        animationSpec = tween(160, easing = COUIEaseEasing),
+        label = "${control.tag}_icon_tint",
+    )
+
+    val capsuleWidth = lerp(LevelCollapsedCapsuleDp, LevelExpandedCapsuleWidthDp, clampedExpand)
+    val capsuleHeight = lerp(LevelCollapsedCapsuleDp, LevelExpandedCapsuleHeightDp, clampedExpand)
+    val capsuleTopPadding = lerp(11.dp, 4.dp, clampedExpand)
+    val iconSlotHeight = lerp(LevelCollapsedCapsuleDp, 50.dp, clampedExpand)
+    val capsuleShape = RoundedCornerShape(capsuleWidth / 2f)
+    val backgroundAlpha = 0.56f + (0.78f - 0.56f) * clampedExpand
+    val borderAlpha = 0.10f + ((if (activelyAdjusting) 0.28f else 0.16f) - 0.10f) * clampedExpand
+    val trackAlpha = ((clampedExpand - 0.12f) / 0.88f).coerceIn(0f, 1f)
+    val badgeProgress = ((clampedExpand - 0.16f) / 0.84f).coerceIn(0f, 1f)
+    val showExpandedChildren = expanded || clampedExpand > 0.02f
+
+    Box(modifier = modifier.height(LevelControlsContainerHeightDp)) {
+        // Floating readout pill sits beside the vertical capsule so the thumb never occludes the percentage.
+        if (showExpandedChildren) {
+            val percent = (displayedLevel * 100f).roundToInt()
+            val slideOffsetPx = remember(density, isStart) {
+                with(density) { (if (isStart) -14.dp else 14.dp).toPx() }
+            }
+            Row(
+                modifier = Modifier
+                    .align(if (isStart) Alignment.TopStart else Alignment.TopEnd)
+                    .padding(
+                        top = 94.dp,
+                        start = if (isStart) 56.dp else 0.dp,
+                        end = if (isStart) 0.dp else 56.dp,
+                    )
+                    .graphicsLayer {
+                        alpha = badgeProgress
+                        translationX = slideOffsetPx * (1f - badgeProgress)
+                        translationY = overdragVisualPx * 0.45f
+                        val scale = 0.90f + 0.10f * badgeProgress
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xD9141418))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 11.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = control.label,
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = "$percent%",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(if (isStart) Alignment.TopStart else Alignment.TopEnd)
+                .width(48.dp)
+                .height(LevelControlsContainerHeightDp),
+        ) {
+            // Morphing visual capsule: blooms smoothly downward from the circular button into a vertical pill slider.
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = capsuleTopPadding)
+                    .size(width = capsuleWidth, height = capsuleHeight)
+                    .graphicsLayer {
+                        scaleX = pressScale
+                        scaleY = pressScale
+                        translationY = overdragVisualPx
+                        transformOrigin = TransformOrigin(0.5f, 0.16f)
+                    }
+                    .clip(capsuleShape)
+                    .background(Color.Black.copy(alpha = backgroundAlpha))
+                    .border(1.dp, Color.White.copy(alpha = borderAlpha), capsuleShape),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(iconSlotHeight),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = levelControlIcon(control, displayedLevel, active = showExpandedChildren),
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier
+                            .size(21.dp)
+                            .graphicsLayer {
+                                val iconScale = if (activelyAdjusting) 1.06f else 1f
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
+                    )
+                }
+                if (showExpandedChildren) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(bottom = 12.dp)
+                            .testTag("${control.tag}_slider")
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = control.label
+                                progressBarRangeInfo = ProgressBarRangeInfo(displayedLevel, 0f..1f)
+                                setProgress { target ->
+                                    latestOnLevelChange(control, target.coerceIn(0f, 1f))
+                                    true
+                                }
+                            }
+                            .pointerInput(control, expanded) {
+                                if (!expanded) return@pointerInput
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    down.consume()
+                                    trackDragging = true
+                                    latestOnPressingChange(true)
+                                    try {
+                                        val initial = levelFromVerticalTrackPosition(down.position.y, size.height.toFloat())
+                                        latestOnLevelChange(control, initial)
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                            if (!change.pressed) {
+                                                change.consume()
+                                                break
+                                            }
+                                            change.consume()
+                                            val next = levelFromVerticalTrackPosition(change.position.y, size.height.toFloat())
+                                            latestOnLevelChange(control, next)
+                                        }
+                                    } finally {
+                                        trackDragging = false
+                                        latestOnPressingChange(false)
+                                    }
+                                }
+                            },
+                    ) {
+                        val accent = Orange
+                        val accentHighlight = Color(
+                            red = (accent.red + (1f - accent.red) * 0.24f).coerceIn(0f, 1f),
+                            green = (accent.green + (1f - accent.green) * 0.24f).coerceIn(0f, 1f),
+                            blue = (accent.blue + (1f - accent.blue) * 0.24f).coerceIn(0f, 1f),
+                            alpha = accent.alpha,
+                        )
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = trackAlpha },
+                        ) {
+                            val barWidth = trackWidthDp.toPx().coerceAtMost(size.width * 0.56f)
+                            val left = (size.width - barWidth) / 2f
+                            val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                            val trackRect = RoundRect(
+                                left = left,
+                                top = 0f,
+                                right = left + barWidth,
+                                bottom = size.height,
+                                cornerRadius = radius,
+                            )
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.22f),
+                                topLeft = Offset(left, 0f),
+                                size = Size(barWidth, size.height),
+                                cornerRadius = radius,
+                            )
+                            val clamped = displayedLevel.coerceIn(0f, 1f)
+                            if (clamped > 0.002f) {
+                                val fillHeight = size.height * clamped
+                                val fillTop = size.height - fillHeight
+                                val trackPath = Path().apply { addRoundRect(trackRect) }
+                                clipPath(trackPath) {
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(accentHighlight, accent),
+                                            startY = fillTop,
+                                            endY = size.height,
+                                        ),
+                                        topLeft = Offset(left, fillTop),
+                                        size = Size(barWidth, fillHeight),
+                                    )
+                                    if (clamped in 0.04f..0.97f) {
+                                        val capHeight = 2.5.dp.toPx()
+                                        drawRoundRect(
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            topLeft = Offset(left + 1.5.dp.toPx(), fillTop + 1.5.dp.toPx()),
+                                            size = Size((barWidth - 3.dp.toPx()).coerceAtLeast(2f), capHeight),
+                                            cornerRadius = CornerRadius(capHeight / 2f, capHeight / 2f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Stationary button hit & gesture target: stays locked at the resting icon spot (top = 6..54dp) so
+            // local pointer coordinates never drift while the capsule animates open underneath it.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 6.dp)
+                    .size(48.dp)
+                    .testTag(control.tag)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "${if (expanded) "关闭" else "调节"}${control.label}"
+                        onClick {
+                            latestOnToggle(control)
+                            true
+                        }
+                    }
+                    .pointerInput(control) {
+                        val touchSlop = viewConfiguration.touchSlop
+                        val dragSpanPx = LevelButtonDragSpanDp.toPx()
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            buttonPressed = true
+                            latestOnPressingChange(true)
+                            val wasOpenAtDown = latestExpanded
+                            val startPos = down.position
+                            var lastY = startPos.y
+                            var holdActive = false
+                            var didDrag = false
+                            var currentLevel = latestLevel
+                            var overdrag = 0f
+                            var hitBoundHaptic = false
+
+                            fun beginHold(anchorY: Float) {
+                                if (holdActive) return
+                                holdActive = true
+                                lastY = anchorY
+                                currentLevel = latestOnHoldStart(control)
+                                haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                            }
+
+                            try {
+                                val phase1 = withTimeoutOrNull(LevelButtonHoldExpandDelayMillis) {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                            ?: return@withTimeoutOrNull LevelButtonPhase1.CANCELLED
+                                        if (!change.pressed) {
+                                            val cancelled = change.isConsumed
+                                            change.consume()
+                                            return@withTimeoutOrNull if (cancelled) {
+                                                LevelButtonPhase1.CANCELLED
+                                            } else {
+                                                LevelButtonPhase1.TAP
+                                            }
+                                        }
+                                        val moved = (change.position - startPos).getDistance()
+                                        if (moved >= touchSlop) {
+                                            change.consume()
+                                            val totalDy = change.position.y - startPos.y
+                                            val effectiveDy = when {
+                                                totalDy < -touchSlop -> totalDy + touchSlop
+                                                totalDy > touchSlop -> totalDy - touchSlop
+                                                else -> 0f
+                                            }
+                                            beginHold(change.position.y)
+                                            didDrag = true
+                                            if (effectiveDy != 0f) {
+                                                val next = adjustedButtonDragLevel(currentLevel, effectiveDy, dragSpanPx)
+                                                if (next != currentLevel) {
+                                                    currentLevel = next
+                                                    latestOnLevelChange(control, next)
+                                                }
+                                            }
+                                            return@withTimeoutOrNull LevelButtonPhase1.DRAGGING
+                                        }
+                                        lastY = change.position.y
+                                        change.consume()
+                                    }
+                                }
+
+                                when (phase1) {
+                                    LevelButtonPhase1.TAP -> {
+                                        latestOnToggle(control)
+                                        return@awaitEachGesture
+                                    }
+                                    LevelButtonPhase1.CANCELLED -> return@awaitEachGesture
+                                    null -> beginHold(lastY)
+                                    LevelButtonPhase1.DRAGGING -> Unit
+                                }
+
+                                val holdAnchorY = lastY
+                                val holdDragSlop = touchSlop * 0.5f
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        change.consume()
+                                        break
+                                    }
+                                    val deltaY = if (!didDrag) {
+                                        val fromAnchor = change.position.y - holdAnchorY
+                                        if (abs(fromAnchor) >= holdDragSlop) {
+                                            didDrag = true
+                                            when {
+                                                fromAnchor < -holdDragSlop -> fromAnchor + holdDragSlop
+                                                fromAnchor > holdDragSlop -> fromAnchor - holdDragSlop
+                                                else -> 0f
+                                            }
+                                        } else {
+                                            0f
+                                        }
+                                    } else {
+                                        change.position.y - lastY
+                                    }
+                                    if (didDrag && deltaY != 0f) {
+                                        lastY = change.position.y
+                                        val next = adjustedButtonDragLevel(currentLevel, deltaY, dragSpanPx)
+                                        val pushingTop = next >= 1f && deltaY < 0f
+                                        val pushingBottom = next <= 0f && deltaY > 0f
+                                        if (pushingTop || pushingBottom) {
+                                            overdrag += deltaY
+                                            rawOverdragPx = overdrag
+                                            if (!hitBoundHaptic) {
+                                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                                hitBoundHaptic = true
+                                            }
+                                        } else {
+                                            if (overdrag != 0f) {
+                                                overdrag = 0f
+                                                rawOverdragPx = 0f
+                                            }
+                                            hitBoundHaptic = false
+                                        }
+                                        if (next != currentLevel) {
+                                            currentLevel = next
+                                            latestOnLevelChange(control, next)
+                                        }
+                                    } else if (didDrag) {
+                                        lastY = change.position.y
+                                    }
+                                    change.consume()
+                                }
+                            } finally {
+                                buttonPressed = false
+                                rawOverdragPx = 0f
+                                latestOnPressingChange(false)
+                                if (holdActive) {
+                                    latestOnHoldEnd(control, didDrag, wasOpenAtDown)
+                                }
+                            }
+                        }
+                    },
+            )
+        }
+    }
+}
+
 /** Center overlay shown while dragging brightness or volume in landscape playback. */
 @Composable
 internal fun PlayerGestureHud(
@@ -303,7 +923,14 @@ internal fun PlayerGestureHud(
     level: Float,
     modifier: Modifier = Modifier,
 ) {
-    val clamped = level.coerceIn(0f, 1f)
+    // 手势给到的 level 是离散步进值，显示层过一层弹簧追随（第十三轮；动画第六轮改 COUI 跟手弹簧，不过冲）：
+    // 百分比与条长共用平滑值；真实音量 / 亮度由手势层即时设定，不受显示平滑影响。
+    val smoothLevel by animateFloatAsState(
+        targetValue = level.coerceIn(0f, 1f),
+        animationSpec = AppMotion.followSpringSpec(),
+        label = "gestureHudLevel",
+    )
+    val clamped = smoothLevel.coerceIn(0f, 1f)
     val percent = (clamped * 100f).roundToInt()
     val icon = when (kind) {
         LandscapeGestureKind.BRIGHTNESS -> COUIIcons.Tune
@@ -312,7 +939,7 @@ internal fun PlayerGestureHud(
             // COUI 2.1.0 ships no mid-level volume glyph, so every audible level uses VolumeUp.
             else -> COUIIcons.VolumeUp
         }
-        LandscapeGestureKind.HORIZONTAL_SEEK -> return
+        LandscapeGestureKind.HORIZONTAL_SEEK, LandscapeGestureKind.SWITCH_EPISODE -> return
     }
     val label = if (kind == LandscapeGestureKind.BRIGHTNESS) "亮度" else "音量"
     Column(
@@ -341,18 +968,17 @@ internal fun PlayerGestureHud(
                 style = TextStyle(fontFeatureSettings = "tnum"),
             )
         }
-        val accent = COUITheme.colorScheme.primary
-        Canvas(Modifier.width(126.dp).height(4.dp)) {
-            val radius = CornerRadius(size.height / 2f)
-            drawRoundRect(Color.White.copy(alpha = 0.24f), cornerRadius = radius)
-            if (clamped > 0f) {
-                drawRoundRect(
-                    color = accent,
-                    size = Size(size.width * clamped, size.height),
-                    cornerRadius = radius,
-                )
-            }
-        }
+        // COUI 第二十轮（C 类子控件）：亮度/音量 HUD 的进度条改 COUI LinearProgressIndicator（同 4dp 胶囊、
+        // 同主色填充与白 24% 轨道；组件直接按 progress 绘制、不做补间，跟手无延迟）。
+        LinearProgressIndicator(
+            progress = clamped,
+            modifier = Modifier.width(126.dp),
+            colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                foregroundColor = COUITheme.colorScheme.primary,
+                backgroundColor = Color.White.copy(alpha = 0.24f),
+            ),
+            height = 4.dp,
+        )
     }
 }
 

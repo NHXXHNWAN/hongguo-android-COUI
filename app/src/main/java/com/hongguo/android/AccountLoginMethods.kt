@@ -1,10 +1,31 @@
 package com.hongguo.android
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.togetherWith
+import com.hongguo.android.ui.AnimatedLoadingSwap
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.rememberAppHaptics
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.hongguo.android.ui.coui.panelBlur
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
+import io.github.suqi8.coui.kmp.basic.ExpandableGroupArrow
+import io.github.suqi8.coui.kmp.basic.cardListPositionOf
+import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
+import io.github.suqi8.coui.kmp.layout.DialogButtonBar
+import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
+import io.github.suqi8.coui.kmp.layout.DialogDefaults
+import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -17,8 +38,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +53,7 @@ import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
+import io.github.suqi8.coui.kmp.basic.SegmentButton
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
@@ -42,8 +62,6 @@ import io.github.suqi8.coui.kmp.basic.TextFieldDefaults
 import io.github.suqi8.coui.kmp.basic.TextFieldMode
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Close
-import io.github.suqi8.coui.kmp.icon.extended.Phone
-import io.github.suqi8.coui.kmp.icon.extended.Scan
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,8 +78,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
@@ -76,12 +92,29 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private enum class LoginMethod(val label: String, val tag: String, val icon: ImageVector) {
-    PHONE("手机验证码", "account_method_sms", COUIIcons.Phone),
-    QR("扫码登录", "account_method_qr", COUIIcons.Scan),
+private enum class LoginMethod(val label: String) {
+    PHONE("手机验证码"),
+    QR("扫码登录"),
 }
 
 private val MainlandMobile = Regex("1[3-9][0-9]{9}")
+
+internal data class PhoneRegion(val code: String, val name: String)
+
+internal val PhoneRegions = listOf(
+    PhoneRegion("86", "中国大陆"),
+    PhoneRegion("852", "中国香港"),
+    PhoneRegion("853", "中国澳门"),
+    PhoneRegion("886", "中国台湾"),
+    PhoneRegion("1", "美国 / 加拿大"),
+    PhoneRegion("81", "日本"),
+    PhoneRegion("82", "韩国"),
+    PhoneRegion("65", "新加坡"),
+    PhoneRegion("60", "马来西亚"),
+    PhoneRegion("44", "英国"),
+    PhoneRegion("61", "澳大利亚"),
+    PhoneRegion("49", "德国"),
+)
 
 /** Digits of a typed or autofilled number; a pasted +86 prefix is dropped rather than truncating the number. */
 internal fun mainlandPhoneDigits(raw: String): String = mainlandPhoneInput(TextFieldValue(raw)).text
@@ -100,6 +133,28 @@ private fun digitInput(value: TextFieldValue, maxLength: Int, countryCode: Strin
 
     return TextFieldValue(normalized, selection = TextRange(remap(value.selection.start), remap(value.selection.end)))
 }
+
+/** Keeps the cursor where the user typed, like [mainlandPhoneInput], for any region. */
+internal fun regionalPhoneInput(value: TextFieldValue, countryCode: String): TextFieldValue {
+    if (countryCode == "86") return mainlandPhoneInput(value)
+    val normalized = regionalPhoneDigits(value.text, countryCode)
+    if (normalized == value.text) return value
+    return TextFieldValue(normalized, selection = TextRange(normalized.length))
+}
+
+internal fun regionalPhoneDigits(raw: String, countryCode: String): String {
+    if (countryCode == "86") return mainlandPhoneDigits(raw)
+    val digits = raw.filter(Char::isDigit)
+    return (if (raw.trimStart().startsWith("+") && digits.length > countryCode.length && digits.startsWith(countryCode)) {
+        digits.drop(countryCode.length)
+    } else digits).take(15)
+}
+
+internal fun isValidRegionalPhone(digits: String, countryCode: String): Boolean =
+    if (countryCode == "86") MainlandMobile.matches(digits) else digits.length in 5..15 && digits.all(Char::isDigit)
+
+internal fun formattedPhoneForSend(digits: String, countryCode: String): String =
+    if (countryCode == "86") digits else "+$countryCode $digits"
 
 /** Shows `13800138000` as `138 0013 8000`; the field's value stays digits only. */
 internal object MainlandPhoneTransformation : VisualTransformation {
@@ -134,80 +189,64 @@ internal fun AccountLoginMethods(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            val methodHaptics = rememberAppHaptics()
             LoginMethodPicker(method) { next ->
                 if (method != next) {
+                    methodHaptics(AppHaptic.Tap)
                     model.cancelLogin()
                     method = next
                 }
             }
-            when (method) {
-                LoginMethod.PHONE -> PhoneLoginForm(state, model, phoneDraft, onPhoneChange)
-                LoginMethod.QR -> QrLoginForm(state, model)
+            // 面板内内容切换，照 COUI 官方示例的原地互换模式（第十六轮）：
+            // FloatingToolbarDemo 在组件内互换内容用的是 EnterTransition.None +
+            // ExitTransition.None + SizeTransform——内容瞬时替换、只有尺寸动，
+            // 任一时刻只有一份内容存在，alpha 永不共存，物理上叠不出双影。
+            // 第十三轮的淡化、第十五轮的时序错开淡化都在此翻过车。与示例的唯一
+            // 差别是 clip = true（示例为 false，是为保住悬浮工具栏按钮的阴影；
+            // 这里是卡片内的文字表单，裁剪保证高度弹簧期间内容不出卡片）。
+            // 两个表单各自再包一层单根 Column：两表单都直接发出多个根节点，
+            // 而 AnimatedContent 会把内容根节点叠放在同一原点而不是纵向排布——
+            // 不包时手机号输入框与「获取验证码」按钮（及扫码提示与「取消登录」）
+            // 在静止态就落在同一位置互相重叠，这才是第十五轮录屏里「叠字」的
+            // 真根源，与淡化时序无关。包装层用本卡片自己的 16dp 节奏恢复纵排。
+            AnimatedContent(
+                targetState = method,
+                transitionSpec = {
+                    (EnterTransition.None togetherWith ExitTransition.None) using
+                        SizeTransform(clip = true) { _, _ -> AppMotion.springSpec() }
+                },
+                label = "loginMethodSwap",
+            ) { current ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    when (current) {
+                        LoginMethod.PHONE -> PhoneLoginForm(state, model, phoneDraft, onPhoneChange)
+                        LoginMethod.QR -> QrLoginForm(state, model)
+                    }
+                }
             }
         }
     }
 }
 
+/**
+ * COUI 第二十轮（B1）：登录方式切换改用 COUI [SegmentButton]（ColorOS 分段按钮，自带滑块拖动、
+ * 按压形变与触感）。COUI SegmentButton 只收文字，原胶囊里的 16dp 图标随之去掉；窄屏 / 大字体
+ * 不再改竖排，而是按 COUI 的 `calculateChildrenWidths` 在给定宽度里分配两段宽度。
+ */
 @Composable
 private fun LoginMethodPicker(method: LoginMethod, onSelect: (LoginMethod) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val track = Modifier
-            .fillMaxWidth()
-            .padding(4.dp)
-            .selectableGroup()
-        if (maxWidth >= 232.dp * LocalDensity.current.fontScale) {
-            val tabs = rememberTabIndicator()
-            Row(
-                Modifier.clip(CircleShape).background(COUITheme.colorScheme.backgroundWithCard)
-                    .then(track).slidingPill(tabs, method, COUITheme.colorScheme.cardBackground),
-            ) {
-                LoginMethod.entries.forEach { entry ->
-                    LoginMethodTab(entry, method == entry, Modifier.weight(1f).tabAnchor(tabs, entry)) { onSelect(entry) }
-                }
-            }
-        } else {
-            Column(
-                Modifier.background(COUITheme.colorScheme.backgroundWithCard, RoundedCornerShape(16.dp)).then(track),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                LoginMethod.entries.forEach { entry ->
-                    val selected = method == entry
-                    LoginMethodTab(
-                        entry = entry,
-                        selected = selected,
-                        modifier = Modifier.fillMaxWidth().background(
-                            if (selected) COUITheme.colorScheme.cardBackground else Color.Transparent,
-                            CircleShape,
-                        ),
-                    ) { onSelect(entry) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LoginMethodTab(entry: LoginMethod, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val labelColor by animatedTabColor(selected, COUITheme.colorScheme.labelPrimary, COUITheme.colorScheme.labelSecondary)
-    val iconColor by animatedTabColor(selected, COUITheme.colorScheme.primaryText, COUITheme.colorScheme.labelSecondary)
-    Row(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .quietSelectable(selected, onClick = onClick)
-            .testTag(entry.tag)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(entry.icon, null, modifier = Modifier.size(16.dp), tint = iconColor)
-        Text(
-            text = entry.label,
-            color = labelColor,
-            style = COUITheme.textStyles.bodyM,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            textAlign = TextAlign.Center,
-        )
-    }
+    val labels = remember { LoginMethod.entries.map { it.label } }
+    SegmentButton(
+        items = labels,
+        selectedIndex = method.ordinal,
+        onSelectedIndexChange = { onSelect(LoginMethod.entries[it]) },
+        modifier = Modifier.fillMaxWidth().testTag("account_method_picker"),
+        // 选择在 onSelect 里已打一次 AppHaptic.Tap，关掉库的拖动 tick 免得一次切换震两下。
+        hapticFeedbackEnabled = false,
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -219,15 +258,19 @@ private fun ColumnScope.PhoneLoginForm(
     onPhoneChange: (TextFieldValue) -> Unit,
 ) {
     val phone = phoneDraft.text
+    // 上游 0.9.x：支持选择国家/地区区号（默认 +86）。
+    var countryCode by rememberSaveable { mutableStateOf("86") }
+    var showRegionPicker by remember { mutableStateOf(false) }
     // The one-time code is scoped to this form and stays outside saved instance state.
     var code by remember { mutableStateOf(TextFieldValue()) }
     // Keeps the code step on screen while a resend or verification is in flight.
     var resending by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
     LaunchedEffect(state.busy) { if (!state.busy) { resending = false; submitted = false } }
-    val valid = MainlandMobile.matches(phone)
+    val valid = isValidRegionalPhone(phone, countryCode)
     val codeStep = state.phoneStep == PhoneStep.CODE_SENT || (state.busy && (resending || submitted))
     val canSend = !state.busy && valid && state.phoneRemainingSeconds <= 0
+    val sendValue = { formattedPhoneForSend(phone, countryCode) }
     val verify = {
         if (!state.busy && code.text.length >= 4) {
             submitted = true
@@ -245,18 +288,44 @@ private fun ColumnScope.PhoneLoginForm(
     if (!codeStep) {
         TextField(
             value = phoneDraft,
-            onValueChange = { onPhoneChange(mainlandPhoneInput(it)) },
+            onValueChange = { onPhoneChange(regionalPhoneInput(it, countryCode)) },
             label = "手机号",
             backgroundMode = TextFieldMode.Rectangle,
             cornerRadius = 14.dp,
             colors = fieldColors,
-            visualTransformation = MainlandPhoneTransformation,
+            visualTransformation = if (countryCode == "86") MainlandPhoneTransformation else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (canSend) model.sendSms(phone) }),
-            isError = phone.length == 11 && !valid,
+            keyboardActions = KeyboardActions(onSend = { if (canSend) model.sendSms(sendValue()) }),
+            isError = (countryCode == "86" && phone.length == 11 && !valid) || (countryCode != "86" && phone.isNotEmpty() && phone.length < 5),
             // COUI TextField 没有 prefix / supportingText 槽位：前缀用 leadingIcon
             // 画，错误提示放在字段下方单独一行。
-            leadingIcon = { Text("+86  ", color = COUITheme.colorScheme.labelSecondary, fontWeight = FontWeight.SemiBold) },
+            // 前缀槽给真实内边距（第十五轮）：原来是裸文本「+86  」紧贴字段
+            // 左缘，「+」正落在 14dp 圆角的弧线上，录屏里看着像被裁掉一截。
+            // 起始 10dp 让字形离开圆角，尾部 6dp 顶替原来的尾随空格。
+            // 区号前缀可点：打开 COUI 区号选择弹窗（上游新增的海外手机号登录）。
+            leadingIcon = {
+                Row(
+                    modifier = Modifier
+                        .padding(start = 6.dp, end = 2.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = !state.busy, onClickLabel = "选择国家或地区区号") { showRegionPicker = true }
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                        .testTag("account_phone_region"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        "+$countryCode",
+                        color = COUITheme.colorScheme.labelSecondary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    ExpandableGroupArrow(
+                        expanded = showRegionPicker,
+                        size = 16.dp,
+                        color = COUITheme.colorScheme.labelSecondary,
+                    )
+                }
+            },
             singleLine = true,
             trailingIcon = if (phone.isEmpty() || state.busy) null else ({
                 IconButton(onClick = { onPhoneChange(TextFieldValue()) }, modifier = Modifier.testTag("account_phone_clear"), material = false) {
@@ -269,16 +338,21 @@ private fun ColumnScope.PhoneLoginForm(
                 .semantics { contentType = ContentType.PhoneNumberNational }
                 .testTag("account_phone"),
         )
-        if (phone.length == 11 && !valid) {
+        val phoneError = when {
+            countryCode == "86" && phone.length == 11 && !valid -> "请输入有效的中国大陆手机号"
+            countryCode != "86" && phone.isNotEmpty() && phone.length < 5 -> "请输入 5—15 位手机号"
+            else -> null
+        }
+        if (phoneError != null) {
             Text(
-                "请输入有效的中国大陆手机号",
+                phoneError,
                 color = COUITheme.colorScheme.error,
                 style = COUITheme.textStyles.bodyXS,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         Button(
-            onClick = { model.sendSms(phone) },
+            onClick = { model.sendSms(sendValue()) },
             enabled = canSend,
             minHeight = 50.dp,
             colors = ButtonDefaults.buttonColorsPrimary(
@@ -301,6 +375,17 @@ private fun ColumnScope.PhoneLoginForm(
                 fontWeight = FontWeight.Bold,
             )
         }
+        if (showRegionPicker) {
+            PhoneRegionPickerDialog(
+                selectedCode = countryCode,
+                onSelect = { next ->
+                    countryCode = next
+                    onPhoneChange(TextFieldValue(regionalPhoneDigits(phone, next)))
+                    showRegionPicker = false
+                },
+                onDismiss = { showRegionPicker = false },
+            )
+        }
     } else {
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
@@ -309,7 +394,12 @@ private fun ColumnScope.PhoneLoginForm(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            val masked = state.phoneMasked.ifEmpty { phone.take(3) + "****" + phone.takeLast(4) }
+            val fallbackMasked = if (countryCode == "86") {
+                phone.take(3) + "****" + phone.takeLast(4)
+            } else {
+                "+$countryCode ${phone.take(2)}****${phone.takeLast(2)}"
+            }
+            val masked = state.phoneMasked.ifEmpty { fallbackMasked }
             Text("验证码已发送至 $masked", color = COUITheme.colorScheme.labelSecondary, style = COUITheme.textStyles.bodyS)
             TextButton(
                 text = "更换手机号",
@@ -361,7 +451,7 @@ private fun ColumnScope.PhoneLoginForm(
                 state.phoneRemainingSeconds > 0 -> "${state.phoneRemainingSeconds} 秒后可重新获取"
                 else -> "没收到？重新获取"
             },
-            onClick = { resending = true; code = TextFieldValue(); model.sendSms(phone) },
+            onClick = { resending = true; code = TextFieldValue(); model.sendSms(sendValue()) },
             enabled = !state.busy && state.phoneRemainingSeconds <= 0,
             colors = ButtonDefaults.textButtonColorsTransparent(textColor = COUITheme.colorScheme.primaryText),
             textStyle = COUITheme.textStyles.bodyS,
@@ -395,11 +485,17 @@ private fun QrLoginForm(state: AccountState, model: AccountViewModel) {
                             .alpha(if (state.qrRemainingSeconds > 0) 1f else .3f)
                             .testTag("account_qr_image"),
                     )
-                } else if (state.busy) {
-                    CircularProgressIndicator(
-                        size = 26.dp,
-                        strokeWidth = 2.dp,
-                        colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = COUITheme.colorScheme.primary),
+                } else {
+                    AnimatedLoadingSwap(
+                        loading = state.busy,
+                        spinner = {
+                            CircularProgressIndicator(
+                                size = 26.dp,
+                                strokeWidth = 2.dp,
+                                colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = COUITheme.colorScheme.primary),
+                            )
+                        },
+                        content = {},
                     )
                 }
             }
@@ -441,5 +537,85 @@ private fun QrLoginForm(state: AccountState, model: AccountViewModel) {
                 modifier = Modifier.testTag("account_login_cancel"),
             )
         }
+    }
+}
+
+/** 区号选择：COUI OverlayDialog + 自定义区号输入 + 常用地区列表（上游为 Material AlertDialog，这里直接按 COUI 写）。 */
+@Composable
+private fun PhoneRegionPickerDialog(
+    selectedCode: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var custom by remember { mutableStateOf(TextFieldValue()) }
+    val blur = panelBlur(MaterialBlurDefaults::dialog)
+    OverlayDialog(
+        show = true,
+        title = "选择国家 / 地区区号",
+        backgroundModifier = blur?.backgroundModifier ?: Modifier,
+        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
+        materialStroke = blur != null,
+        onDismissRequest = onDismiss,
+        customContent = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextField(
+                        value = custom,
+                        onValueChange = { custom = digitInput(it, maxLength = 4) },
+                        label = "自定义区号",
+                        backgroundMode = TextFieldMode.Rectangle,
+                        cornerRadius = 12.dp,
+                        singleLine = true,
+                        leadingIcon = {
+                            Text("+", color = COUITheme.colorScheme.labelSecondary, modifier = Modifier.padding(start = 10.dp, end = 2.dp))
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { if (custom.text.isNotEmpty()) onSelect(custom.text) }),
+                        modifier = Modifier.weight(1f).testTag("account_phone_region_custom"),
+                    )
+                    Button(
+                        onClick = { if (custom.text.isNotEmpty()) onSelect(custom.text) },
+                        enabled = custom.text.isNotEmpty(),
+                        minWidth = 0.dp,
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        modifier = Modifier.testTag("account_phone_region_custom_confirm"),
+                    ) { Text("使用", style = COUITheme.textStyles.bodyM, color = COUITheme.colorScheme.onPrimary) }
+                }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    PhoneRegions.forEachIndexed { index, region ->
+                        val selected = region.code == selectedCode
+                        BasicComponent(
+                            modifier = Modifier.testTag("account_phone_region_${region.code}"),
+                            title = region.name,
+                            titleColor = if (selected) BasicComponentDefaults.titleColor(color = COUITheme.colorScheme.primaryText)
+                                else BasicComponentDefaults.titleColor(),
+                            endActions = {
+                                Text(
+                                    "+${region.code}",
+                                    style = COUITheme.textStyles.bodyM,
+                                    color = if (selected) COUITheme.colorScheme.primaryText else COUITheme.colorScheme.labelTertiary,
+                                )
+                            },
+                            cardListPosition = cardListPositionOf(index, PhoneRegions.size),
+                            selected = selected,
+                            onClick = { onSelect(region.code) },
+                        )
+                    }
+                }
+            }
+        },
+    ) {
+        DialogButtonBar(
+            negative = DialogButtonBarAction(text = "关闭", onClick = onDismiss),
+            positive = null,
+        )
     }
 }

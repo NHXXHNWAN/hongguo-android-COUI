@@ -104,7 +104,6 @@ fun CouiPageScaffold(
     content: @Composable (CouiPageContentScope) -> Unit,
 ) {
     val overlayNav = LocalNavClearance.current > 0.dp
-    PublishNavBackdrop(backdrop)
     val scrollBehavior = COUIScrollBehavior()
     val materialBackdrop = rememberMaterialBackdropProvider(backdrop)
     val popupBlur = rememberPopupMaterialBlur(backdrop)

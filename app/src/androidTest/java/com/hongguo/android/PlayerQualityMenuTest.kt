@@ -4,11 +4,19 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -30,18 +38,26 @@ class PlayerQualityMenuTest {
         compose.activityRule.scenario.onActivity { activity ->
             val model = ViewModelProvider(activity)[HongguoViewModel::class.java]
             activity.setContent {
-                HongguoTheme(applyToWindow = false) { EpisodePlayerScreen(screen.value, model) }
+                // 与 App 一致：播放器挂在 AppOverlayHost（根 COUI Scaffold）下，COUI 弹出列表画在它的弹层宿主里。
+                HongguoTheme(applyToWindow = false) { AppOverlayHost { EpisodePlayerScreen(screen.value, model) } }
             }
         }
 
+        compose.onNodeWithTag("player_more").assertIsDisplayed().performTouchInput { click() }
+        for (option in listOf("auto", "480p", "720p", "1080p")) {
+            compose.onNodeWithTag("player_more_quality_$option").performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithContentDescription("关闭").performScrollTo().assertIsDisplayed().performTouchInput { click() }
+        compose.onNodeWithTag("player_more_sheet").assertDoesNotExist()
+
         val quality = compose.onNodeWithTag("player_quality")
         quality.assertIsDisplayed().performTouchInput { click() }
-        val auto = compose.onNodeWithTag("player_quality_auto")
+        val auto = qualityOption("自动")
         auto.assertIsSelected()
-        for (option in listOf("auto", "480p", "720p", "1080p")) {
-            compose.onNodeWithTag("player_quality_$option").performScrollTo().assertIsDisplayed()
+        for (option in listOf("自动", "480p", "720p", "1080p")) {
+            qualityOption(option).assertIsDisplayed()
         }
-        val fullHd = compose.onNodeWithTag("player_quality_1080p")
+        val fullHd = qualityOption("1080p")
         fullHd.performTouchInput { click() }
         compose.onNodeWithTag("player_quality_list").assertDoesNotExist()
 
@@ -52,9 +68,16 @@ class PlayerQualityMenuTest {
         compose.onNodeWithTag("media_status").assertTextContains(error).assertIsDisplayed()
         quality.assertIsDisplayed().performTouchInput { click() }
         fullHd.assertIsSelected()
-        auto.performScrollTo().assertIsDisplayed().performTouchInput { click() }
+        auto.assertIsDisplayed().performTouchInput { click() }
         compose.onNodeWithTag("player_quality_list").assertDoesNotExist()
     }
+
+    /** COUI 弹出列表的一行（DropdownImpl：Role.RadioButton + 选中态），在清晰度列表里按文字找。 */
+    private fun qualityOption(label: String) = compose.onNode(
+        SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton) and
+            (hasText(label) or hasAnyDescendant(hasText(label))) and
+            hasAnyAncestor(hasTestTag("player_quality_list")),
+    )
 
     private fun rotate(requested: Int, expected: Int) {
         compose.activityRule.scenario.onActivity { it.requestedOrientation = requested }

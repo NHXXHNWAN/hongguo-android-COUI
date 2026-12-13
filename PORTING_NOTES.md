@@ -1,5 +1,7 @@
 # 移植说明（PORTING_NOTES）
 
+> 已同步上游 [OOIUa/hongguo-android](https://github.com/OOIUa/hongguo-android) 至 `da69d7b`（v0.9.3-beta.4 + #94 观看热力图）：逻辑与新功能取上游，界面保留本 fork 的 COUI。
+
 > 历史记录：本文对应 v0.8.2 阶段。当前 COUI 分支的版本、构建和默认行为见 [README.md](README.md)。
 
 日期：2026-11-28。底子：原版 v0.8.2（`original/`，versionCode 48）+ phase9 COUI 改动

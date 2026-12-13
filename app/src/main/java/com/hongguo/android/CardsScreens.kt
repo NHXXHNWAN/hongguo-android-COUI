@@ -1,5 +1,6 @@
 package com.hongguo.android
 
+import com.hongguo.android.ui.AppMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.PosterSkeletonGrid
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -203,15 +207,15 @@ private fun CardsHomeGrid(state: HongguoUiState, model: HongguoViewModel,
         if (state.home.loaded && !state.home.loading && items.isEmpty() && state.home.error == null)
             item(span = StaggeredGridItemSpan.FullLine) { EmptyPrompt("这一页暂时没有剧集", "可以刷新，或切换上方频道。") }
         if (rest.isNotEmpty()) item(span = StaggeredGridItemSpan.FullLine) {
-            Text("猜你想看", color = colors.labelPrimary, style = styles.headlineXS.copy(fontWeight = FontWeight.Bold),
+            Text(if (state.homeFeed == HomeFeed.LIVE_ACTION) "更多剧集" else "猜你想看", color = colors.labelPrimary, style = styles.headlineXS.copy(fontWeight = FontWeight.Bold),
                 modifier = Modifier.padding(start = 4.dp, top = 4.dp))
         }
         staggeredItemsIndexed(rest, key = { _, card -> card.id }) { index, card ->
             WaterfallCard(card, "cards_result_${index + 5}",
-                Modifier.animateItem()) { model.openDrama(card) }
+                Modifier.animateItem(fadeInSpec = AppMotion.fadeSpec(), placementSpec = AppMotion.offsetSpring(), fadeOutSpec = AppMotion.fadeSpec())) { model.openDrama(card) }
         }
         state.home.error?.let { error -> item(span = StaggeredGridItemSpan.FullLine) {
-            FailurePanel(error, if (items.isNotEmpty() && state.home.hasMore) model::loadMoreHome else model::refreshHome, "cards_retry")
+            FailurePanel(error, if (items.isNotEmpty() && state.home.hasMore) model::loadMoreHome else model::retryHome, "cards_retry")
         } }
         if (state.home.hasMore && items.isNotEmpty() && state.home.error == null) item(span = StaggeredGridItemSpan.FullLine) {
             LoadAheadFooter("cards_load_more")
@@ -225,11 +229,15 @@ private fun CardsHomeGrid(state: HongguoUiState, model: HongguoViewModel,
 @Composable
 private fun CardsHomeChannels(state: HongguoUiState, model: HongguoViewModel) {
     // 推荐 is the default and sits last；COUI TabRow 自己处理滚动与下划线。
-    val feeds = listOf(HomeFeed.LATEST to "新剧", HomeFeed.COMIC to "漫剧", HomeFeed.GUESS to "推荐")
+    // 上游 #73 新增「真人剧」频道，顺序跟 HomeFeedOrder（沉浸首页同款）。
+    val feeds = HomeFeedOrder.map { feed ->
+        feed to when (feed) { HomeFeed.LATEST -> "新剧"; HomeFeed.LIVE_ACTION -> "真人剧"; HomeFeed.COMIC -> "漫剧"; else -> "推荐" }
+    }
+    val tabHaptics = rememberAppHaptics()
     TabRow(
         tabs = feeds.map { it.second },
         selectedTabIndex = feeds.indexOfFirst { it.first == state.homeFeed }.coerceAtLeast(0),
-        onTabSelected = { index -> model.selectHomeFeed(feeds[index].first) },
+        onTabSelected = { index -> tabHaptics(AppHaptic.Tap); model.selectHomeFeed(feeds[index].first) },
         modifier = Modifier.fillMaxWidth().testTag("cards_channels"),
     )
 }
@@ -258,7 +266,7 @@ private fun CardsHomeRanking(state: HongguoUiState, ranked: List<DramaCard>, mod
     val colors = COUITheme.colorScheme
     val styles = COUITheme.textStyles
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(when (state.homeFeed) { HomeFeed.LATEST -> "新剧榜"; HomeFeed.COMIC -> "漫剧榜"; else -> "为你推荐" },
+        Text(when (state.homeFeed) { HomeFeed.LATEST -> "新剧榜"; HomeFeed.LIVE_ACTION -> "真人剧"; HomeFeed.COMIC -> "漫剧榜"; else -> "为你推荐" },
             color = colors.labelPrimary, style = styles.headlineS.copy(fontWeight = FontWeight.Bold))
         Card(modifier = Modifier.fillMaxWidth().testTag("cards_ranking")) {
             CardListGroup {
@@ -308,13 +316,9 @@ private fun WaterfallCard(card: DramaCard, tag: String, modifier: Modifier = Mod
 
 @Composable
 private fun CardsLoading(label: String) {
-    val colors = COUITheme.colorScheme
-    val styles = COUITheme.textStyles
-    Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(strokeWidth = 2.dp, size = 20.dp)
-        Text(label, Modifier.padding(start = 12.dp), color = colors.labelSecondary, style = styles.bodyM)
-    }
+    // 首屏加载骨架（第十三轮）：与发现 / 片库共用 ui 的 PosterSkeletonGrid，
+    // 不再是转圈 + 内容到达整块硬换；标签文字保留在骨架下方。
+    PosterSkeletonGrid(label)
 }
 
 /**
@@ -342,7 +346,10 @@ internal fun CardsDiscover(state: HongguoUiState, model: HongguoViewModel) {
         title = "发现",
         topBarStyle = CouiTopBarStyle.Section,
         wide = isWideWindow(),
-        actions = { RankEntryButton(model, "cards_discover_rank") },
+        actions = {
+            NewDramaCalendarEntryButton(model, "cards_discover_calendar")
+            RankEntryButton(model, "cards_discover_rank")
+        },
         topBarSearchState = searchState,
         topBarBottomContent = {
             TopAppBarSearchBar(
@@ -439,7 +446,7 @@ private fun CardsDiscoverList(state: HongguoUiState, model: HongguoViewModel, li
             item { EmptyPrompt("没有符合条件的剧集", "试试减少筛选条件，或切换类型。") }
         itemsIndexed(items, key = { _, card -> card.id }) { index, card ->
             Card(onClick = { model.openDrama(card) },
-                modifier = Modifier.fillMaxWidth().animateItem().testTag("cards_discover_$index"),
+                modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = AppMotion.fadeSpec(), placementSpec = AppMotion.offsetSpring(), fadeOutSpec = AppMotion.fadeSpec()).testTag("cards_discover_$index"),
                 cornerRadius = 16.dp) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Cover(card.cover, Modifier.width(73.dp).height(104.dp))
@@ -484,10 +491,11 @@ private fun CardsDiscoverList(state: HongguoUiState, model: HongguoViewModel, li
 private fun CardsDiscoverGenres(state: HongguoUiState, model: HongguoViewModel) {
     // 原来是手写的分段胶囊 + 滑动 pill；COUI 里胶囊 tab 就是 ChipTabRow。
     val genres = listOf("short_play" to "短剧", "comic_series" to "漫剧", "ai_series" to "AI 剧")
+    val tabHaptics = rememberAppHaptics()
     ChipTabRow(
         tabs = genres.map { it.second },
         selectedTabIndex = genres.indexOfFirst { it.first == state.browseDraft.genre }.coerceAtLeast(0),
-        onTabSelected = { index -> model.changeGenre(genres[index].first) },
+        onTabSelected = { index -> tabHaptics(AppHaptic.Tap); model.changeGenre(genres[index].first) },
         modifier = Modifier.fillMaxWidth().testTag("cards_genres"),
     )
 }

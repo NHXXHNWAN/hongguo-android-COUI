@@ -19,6 +19,11 @@ import com.hongguo.android.ui.coui.CouiScreenHost
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
 import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
  * 观看历史页（phase9 结构）：[CouiScreenHost] + 固定小顶栏，
@@ -77,6 +82,10 @@ internal fun LocalFavoritesScreen(state: HongguoUiState, model: HongguoViewModel
     val canClear = state.historyOwnerId == null && state.favorites.isNotEmpty()
     LaunchedEffect(canManage) { if (!canManage) managing = false }
     LaunchedEffect(canClear) { if (!canClear) confirmClear = false }
+    // 上游：登录后补全收藏里只有占位信息的条目，并提供手动刷新。
+    LaunchedEffect(state.historyOwnerId) {
+        model.backfillPlaceholderFavoritesIfNeeded()
+    }
     val scrollBehavior = COUIScrollBehavior()
     CouiScreenHost(
         modifier = Modifier.fillMaxSize().testTag("local_favorites_screen"),
@@ -89,6 +98,11 @@ internal fun LocalFavoritesScreen(state: HongguoUiState, model: HongguoViewModel
                     CouiBackButton(onClick = model::closeMyLibrary, modifier = Modifier.testTag("local_favorites_back"))
                 },
                 actions = {
+                    if (state.historyOwnerId != null) {
+                        IconButton(onClick = model::reloadLibrary, modifier = Modifier.testTag("refresh_favorites")) {
+                            Icon(COUIIcons.Refresh, "刷新收藏", tint = COUITheme.colorScheme.labelPrimary)
+                        }
+                    }
                     if (canManage) {
                         if (managing && canClear) TextButton("清空", onClick = { confirmClear = true }, modifier = Modifier.testTag("clear_favorites"))
                         LibraryManageButton(managing) { managing = !managing }

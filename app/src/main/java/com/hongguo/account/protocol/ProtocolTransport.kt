@@ -25,11 +25,13 @@ internal class ProtocolTransport(http: OkHttpClient) {
 
     fun cancelAll() { synchronized(active) { active.toList() }.forEach(Call::cancel) }
 
-    fun <T> execute(request: Request, read: (Response) -> T): T {
+    fun <T> execute(request: Request, beforeExecute: () -> Unit = {}, timeoutMillis: Long? = null, read: (Response) -> T): T {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException("账号请求已取消")
         val call = client.newCall(request)
+        timeoutMillis?.let { call.timeout().timeout(it, TimeUnit.MILLISECONDS) }
         active.add(call)
         return try {
+            beforeExecute()
             call.execute().use(read)
         } catch (error: AccountProtocolException) {
             throw error

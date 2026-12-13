@@ -29,7 +29,10 @@ try {
     }
     $code = [long]$Matches[1]
     $version = $Matches[2]
-    if ($version -notmatch '^\d+\.\d+\.\d+(\.\d+)?(-COUI)?$') { throw 'Only a regular release version can be published.' }
+    # 上游 v0.9.3 起允许 -beta.N 预发布后缀（区分大小写匹配）；fork 再接 -COUI。
+    if ($version -cnotmatch '^\d+\.\d+\.\d+(\.\d+)?(-beta\.[1-9][0-9]*)?(-COUI)?$') {
+        throw 'Use a numeric release version (optionally -beta.N), optionally followed by -COUI.'
+    }
     if ($badging -notmatch "sdkVersion:'(\d+)'") { throw 'Missing minSdk.' }
     $minimum = [int]$Matches[1]
     $signature = (& $apksigner verify --print-certs $apkPath) -join "`n"

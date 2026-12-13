@@ -65,6 +65,7 @@ internal fun RelatedWorksSection(
     val account by accountModel.state.collectAsStateWithLifecycle()
     val owner = accountModel.ownerKey
     var confirmation by remember(state.selectedCard?.id, owner) { mutableStateOf<RelatedWork?>(null) }
+    var cancellation by remember(state.selectedCard?.id, owner) { mutableStateOf<DramaCard?>(null) }
     val signedIn = account.sessionStatus == AccountSessionStatus.LOGGED_IN
     val posterScrim = remember {
         Brush.verticalGradient(
@@ -83,10 +84,13 @@ internal fun RelatedWorksSection(
         LazyRow(Modifier.fillMaxWidth().testTag("related_works"), contentPadding = PaddingValues(horizontal = horizontalPadding.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(state.related, key = { it.series.id }) { work ->
-                val reserved = account.reservations.any { it.card.id.removePrefix("reservation:") == work.series.id }
-                val busy = work.series.id in account.reservationBusyIds
+                val reservedCard = account.reservationCard(work.series.id)
+                val reserved = reservedCard != null
+                val busy = (reservedCard?.id?.removePrefix("reservation:") ?: work.series.id) in account.reservationBusyIds
                 val onReserve = {
-                    if (signedIn) confirmation = work else model.selectTab(AppTab.ACCOUNT)
+                    if (!signedIn) model.selectTab(AppTab.ACCOUNT)
+                    else if (reservedCard != null) cancellation = reservedCard
+                    else confirmation = work
                 }
                 val cardClickable = if (work.upcoming) !busy && !reserved else true
 
@@ -139,7 +143,7 @@ internal fun RelatedWorksSection(
                             val pillBorder = if (reserved) BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)) else null
                             Surface(
                                 onClick = onReserve,
-                                enabled = !busy && !reserved,
+                                enabled = !busy,
                                 shape = CircleShape,
                                 color = pillColor,
                                 border = pillBorder,
@@ -165,8 +169,8 @@ internal fun RelatedWorksSection(
                                     }
                                     Text(
                                         text = when {
-                                            reserved -> "已预约"
-                                            busy -> "预约中…"
+                                            busy -> "处理中…"
+                                            reserved -> "取消预约"
                                             signedIn -> "预约"
                                             else -> "登录预约"
                                         },
@@ -210,6 +214,13 @@ internal fun RelatedWorksSection(
                     }
                 }
             }
+        }
+    }
+
+    cancellation?.let { card ->
+        CancelReservationDialog(card.title, onDismiss = { cancellation = null }) {
+            cancellation = null
+            accountModel.cancelReservation(card, expectedOwner = owner)
         }
     }
 

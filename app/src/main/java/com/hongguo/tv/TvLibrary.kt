@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -90,6 +91,7 @@ private fun MyPage(
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             TvButton("我的收藏", { model.selectTab(AppTab.LOCAL_FAVORITES) })
             TvButton("观看历史", model::openPlayHistory)
+            TvButton("观看统计", model::openWatchStats, Modifier.testTag("tv_my_watch_stats"))
             if (signed) TvButton("我的预约", { account.selectSection(AccountSection.RESERVATIONS); model.selectTab(AppTab.ACCOUNT) })
         }
         Text("应用与更新", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -214,7 +216,8 @@ private fun ShelfPage(state: HongguoUiState, model: HongguoViewModel, account: A
         LazyVerticalGrid(columns = GridCells.Adaptive(122.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(4.dp)) {
             items(entries, key = { it.card.id }) { entry ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Cover(entry.card.cover, Modifier.fillMaxWidth().height(105.dp))
+                    Cover(entry.card.cover, Modifier.fillMaxWidth().height(105.dp),
+                        contentScale = ContentScale.Fit)
                     TvButton(if (managing) "移除 · ${entry.card.title}" else entry.card.title, {
                         if (!managing) model.openLibrary(entry)
                         else if (history) model.removeHistory(entry.card.id) else model.removeFavorite(entry.card)

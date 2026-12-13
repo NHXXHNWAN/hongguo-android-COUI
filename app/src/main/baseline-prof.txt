@@ -1,0 +1,9 @@
+# 性能第二轮：手写的应用代码 Baseline Profile（没有真机/模拟器，无法用 BaselineProfileRule 采集）。
+# 作用：release/预览包安装后由 profileinstaller（已作为 Compose 传递依赖存在）写入，ART 提前 AOT 编译这些类，
+# 减少首次打开各页面、首次转场时的 JIT 卡顿。只影响编译方式，不改变任何代码行为、视觉或交互。
+HSPLcom/hongguo/android/**->**(**)**
+Lcom/hongguo/android/**;
+HSPLcom/hongguo/account/**->**(**)**
+Lcom/hongguo/account/**;
+HSPLcom/hongguo/api/**->**(**)**
+Lcom/hongguo/api/**;

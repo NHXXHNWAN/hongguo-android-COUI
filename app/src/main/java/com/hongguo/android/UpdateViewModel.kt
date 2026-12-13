@@ -11,6 +11,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -39,6 +41,8 @@ data class UpdateUiState(
     val automaticChecksEnabled: Boolean = true,
     val publishedRelease: AppUpdate? = null,
     val canInstallOfficialUpdates: Boolean = true,
+    val betaUpdatesEnabled: Boolean = false,
+    val updateIsBeta: Boolean = false,
 )
 
 class UpdateViewModel internal constructor(
@@ -53,6 +57,8 @@ class UpdateViewModel internal constructor(
     private val createPermissionIntent: (() -> Intent)? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val canInstallOfficialUpdates: Boolean = true,
+    private val checkBetaManifest: suspend (UpdateSource, (UpdateSource) -> Unit) -> AppUpdate? = { _, _ -> null },
+    private val autoCheckDelayMs: Long = 0L,
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
         application,
@@ -61,15 +67,24 @@ class UpdateViewModel internal constructor(
             UpdateRepository().check(BuildConfig.UPDATE_MANIFEST_URL, BuildConfig.UPDATE_REPOSITORY, source, onSource)
         },
         canInstallOfficialUpdates = BuildConfig.APPLICATION_ID == "com.hongguo.android",
+        checkBetaManifest = { source, onSource ->
+            UpdateRepository().checkBeta(BuildConfig.UPDATE_REPOSITORY, source, onSource)
+        },
+        autoCheckDelayMs = STARTUP_AUTO_CHECK_DELAY_MS,
     )
 
     private val installer = UpdateInstaller(application)
-    private val mutableState = MutableStateFlow(UpdateUiState(source = runCatching {
-        UpdateSource.valueOf(preferences.getString("source", UpdateSource.AUTO.name).orEmpty())
-    }.getOrDefault(UpdateSource.AUTO), automaticChecksEnabled = preferences.getBoolean("automatic_checks", true),
-        canInstallOfficialUpdates = canInstallOfficialUpdates))
+    private val mutableState = MutableStateFlow(UpdateUiState(
+        source = runCatching {
+            UpdateSource.valueOf(preferences.getString("source", UpdateSource.AUTO.name).orEmpty())
+        }.getOrDefault(UpdateSource.AUTO),
+        automaticChecksEnabled = preferences.getBoolean("automatic_checks", true),
+        betaUpdatesEnabled = preferences.getBoolean("beta_updates", false),
+        canInstallOfficialUpdates = canInstallOfficialUpdates,
+    ))
     val state = mutableState.asStateFlow()
     private var checkingJob: Job? = null
+    private var delayedAutoCheckJob: Job? = null
     private var downloadJob: Job? = null
     private var installJob: Job? = null
     private var checkVersion = 0
@@ -80,7 +95,19 @@ class UpdateViewModel internal constructor(
     init {
         // The Activity retains this model across configuration changes. Foreground callbacks
         // only resume installation, so each cold-start model checks once without a daily veto.
-        if (state.value.automaticChecksEnabled) check(false)
+        if (state.value.automaticChecksEnabled) {
+            if (autoCheckDelayMs > 0L) {
+                delayedAutoCheckJob = viewModelScope.launch {
+                    delay(autoCheckDelayMs)
+                    if (state.value.automaticChecksEnabled && !state.value.checking &&
+                        state.value.update == null && !checkWasRequestedManually) {
+                        check(false)
+                    }
+                }
+            } else {
+                check(false)
+            }
+        }
     }
 
     private fun hasInstallPermission(): Boolean = canInstallPackages?.invoke() ?: installer.hasInstallPermission()
@@ -91,12 +118,35 @@ class UpdateViewModel internal constructor(
 
     fun setAutomaticChecksEnabled(enabled: Boolean) {
         preferences.edit().putBoolean("automatic_checks", enabled).apply()
+        if (!enabled) delayedAutoCheckJob?.cancel()
         if (!enabled && !state.value.visible && state.value.checking) {
             ++checkVersion
             checkingJob?.cancel()
             mutableState.update { it.copy(checking = false) }
         }
         mutableState.update { it.copy(automaticChecksEnabled = enabled) }
+    }
+
+    fun setBetaUpdatesEnabled(enabled: Boolean) {
+        val current = state.value
+        if (current.betaUpdatesEnabled == enabled) return
+        preferences.edit().putBoolean("beta_updates", enabled).apply()
+        mutableState.update { it.copy(betaUpdatesEnabled = enabled) }
+        if (current.checking) {
+            ++checkVersion
+            checkingJob?.cancel()
+            mutableState.update { it.copy(checking = false) }
+            check(checkWasRequestedManually)
+        } else if (!enabled && current.updateIsBeta) {
+            if (current.downloading) cancelDownload()
+            installJob?.cancel()
+            awaitingPermission = false
+            mutableState.update {
+                it.copy(visible = false, update = null, updateIsBeta = false, downloadedFile = null,
+                    downloadProgress = null, pendingAutoInstall = false, installPermissionRequired = false,
+                    notice = null, error = null, status = "", activeSource = null)
+            }
+        }
     }
 
     fun showUpdateDialog() {
@@ -134,6 +184,7 @@ class UpdateViewModel internal constructor(
         if (state.value.downloading || installJob?.isActive == true || source == state.value.source) return
         val recheck = state.value.checking || state.value.update == null
         ++checkVersion
+        delayedAutoCheckJob?.cancel()
         checkingJob?.cancel()
         preferences.edit().putString("source", source.name).apply()
         mutableState.update { it.copy(source = source, activeSource = null, checking = false, error = null,
@@ -142,6 +193,7 @@ class UpdateViewModel internal constructor(
     }
 
     private fun check(manual: Boolean) {
+        delayedAutoCheckJob?.cancel()
         if (state.value.checking) {
             // A manual tap makes the already-running startup request visible. Do not cancel
             // and race another identical request, or lose the manual result behind a silent one.
@@ -154,25 +206,43 @@ class UpdateViewModel internal constructor(
         checkingJob?.cancel()
         val version = ++checkVersion
         val source = state.value.source
+        val includeBeta = state.value.betaUpdatesEnabled
         checkWasRequestedManually = manual
-        mutableState.update { it.copy(visible = manual, checking = true, update = null, publishedRelease = null,
+        mutableState.update { it.copy(visible = manual, checking = true, update = null, publishedRelease = null, updateIsBeta = false,
             downloadedFile = null, pendingAutoInstall = false, backgroundDownloading = false,
             error = null, status = "正在检查更新…", installPermissionRequired = false, activeSource = null) }
         checkingJob = viewModelScope.launch {
             try {
-                val update = checkManifest(source) { active ->
-                    if (version == checkVersion) mutableState.update { it.copy(activeSource = active,
-                        status = "正在通过${active.label}检查更新…") }
+                var betaSource: UpdateSource? = null
+                val betaRequest = if (includeBeta) async {
+                    updateCheckResult { checkBetaManifest(source) { betaSource = it } }
+                } else null
+                val stableResult = updateCheckResult {
+                    checkManifest(source) { active ->
+                        if (version == checkVersion) mutableState.update { it.copy(activeSource = active,
+                            status = "正在通过${active.label}检查更新…") }
+                    }
                 }
+                val betaResult = betaRequest?.await()
                 if (version != checkVersion) return@launch
+                val stable = stableResult.getOrNull()
+                val beta = betaResult?.getOrNull()?.takeIf { candidate ->
+                    candidate.isNewerThan(installedVersionCode) && candidate.minSdk <= deviceSdk &&
+                        (stable == null || stable.minSdk > deviceSdk || candidate.versionCode > stable.versionCode)
+                }
+                val useBeta = beta != null
+                val update = beta ?: stableResult.getOrThrow()
                 val newer = canInstallOfficialUpdates && update.isNewerThan(installedVersionCode)
                 val supported = update.minSdk <= deviceSdk
                 mutableState.update { it.copy(visible = checkWasRequestedManually || (newer && supported), checking = false,
-                    update = update.takeIf { newer && supported }, publishedRelease = update,
+                    update = update.takeIf { newer && supported }, publishedRelease = update, updateIsBeta = useBeta,
+                    activeSource = if (useBeta) betaSource else it.activeSource,
                     status = when {
                         !canInstallOfficialUpdates -> "已获取正式版发布信息"
+                        !newer && betaResult?.isFailure == true -> "当前已是最新正式版本，暂时无法检查 Beta 更新"
                         !newer -> "当前已是最新版本"
                         !supported -> "新版本暂不支持当前系统"
+                        useBeta -> "发现 Beta 版本 ${update.versionName}"
                         else -> "发现新版本 ${update.versionName}"
                     }, error = if (newer && !supported) "新版本需要更新的 Android 系统。" else null) }
             } catch (error: CancellationException) { throw error }
@@ -203,6 +273,7 @@ class UpdateViewModel internal constructor(
         }
         if (installJob?.isActive == true) return
         ++checkVersion
+        delayedAutoCheckJob?.cancel()
         checkingJob?.cancel()
         awaitingPermission = false
         mutableState.update { it.copy(visible = false, checking = false, pendingAutoInstall = false) }
@@ -243,7 +314,6 @@ class UpdateViewModel internal constructor(
                     if (version == downloadVersion) mutableState.update {
                         it.copy(
                             activeSource = active,
-                            downloadProgress = 0f,
                             status = "正在通过${active.label}下载更新…",
                         )
                     }
@@ -405,11 +475,24 @@ class UpdateViewModel internal constructor(
     }
 
     override fun onCleared() {
+        delayedAutoCheckJob?.cancel()
         checkingJob?.cancel()
         downloadJob?.cancel()
         installJob?.cancel()
         super.onCleared()
     }
+
+    companion object {
+        internal const val STARTUP_AUTO_CHECK_DELAY_MS = 4_000L
+    }
+}
+
+private suspend fun <T> updateCheckResult(check: suspend () -> T): Result<T> = try {
+    Result.success(check())
+} catch (error: CancellationException) {
+    throw error
+} catch (error: Exception) {
+    Result.failure(error)
 }
 
 private fun updateFailure(error: Throwable): String {

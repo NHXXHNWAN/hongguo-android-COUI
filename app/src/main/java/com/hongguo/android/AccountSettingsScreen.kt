@@ -299,14 +299,14 @@ internal fun AccountSettingsScreen(
                             CircularProgressIndicator(
                                 size = 20.dp,
                                 strokeWidth = 2.dp,
-                                colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = COUITheme.colorScheme.tips),
+                                colors = ProgressIndicatorDefaults.loadingViewColors(foregroundColor = COUITheme.colorScheme.primary),
                             )
                         } else {
                             Icon(
                                 imageVector = COUIIcons.Refresh,
                                 contentDescription = null,
                                 modifier = Modifier.size(24.dp),
-                                tint = if (canRefresh) COUITheme.colorScheme.tips else COUITheme.colorScheme.labelSecondary,
+                                tint = if (canRefresh) COUITheme.colorScheme.primary else COUITheme.colorScheme.labelSecondary,
                             )
                         }
                     },

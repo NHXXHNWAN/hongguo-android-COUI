@@ -1,5 +1,14 @@
 package com.hongguo.android
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import com.hongguo.android.ui.AnimatedIconSwap
+import com.hongguo.android.ui.AnimatedLoadingSwap
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.CouiBackButton
 import com.hongguo.android.ui.coui.CouiScreenHost
 import com.hongguo.android.ui.coui.topBarColor
@@ -25,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -40,6 +50,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,7 +85,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.hongguo.account.AccountViewModel
+import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.basic.Button
+import io.github.suqi8.coui.kmp.basic.ChipTabRow
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
@@ -89,6 +104,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Image
 import io.github.suqi8.coui.kmp.icon.extended.FavoritesFill
 import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.icon.extended.Sort
+import io.github.suqi8.coui.kmp.icon.extended.Download
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 @Composable
@@ -115,6 +131,79 @@ internal fun CinemaDetailScreen(
     }
 }
 
+/** Linear blend toward [other] by [fraction] (0 = this color, 1 = [other]). */
+private fun Color.blendWith(other: Color, fraction: Float): Color = Color(
+    red = red + (other.red - red) * fraction,
+    green = green + (other.green - green) * fraction,
+    blue = blue + (other.blue - blue) * fraction,
+    alpha = alpha + (other.alpha - alpha) * fraction,
+)
+
+/**
+ * The detail hero's ambient backdrop: gradient base, the cover blurred at
+ * 28dp, and the vignette that melts it into the page background. Since round
+ * 16 it has exactly one placement — inside the hero list item. Round 15's
+ * second placement (a fixed copy behind the list in the info pane) was the
+ * page's double-draw bug: the same cover painted twice from two anchors.
+ * Pull-down continuity is now the hero item's own upward gradient extension,
+ * which scrolls with the item. The blur itself is unchanged (28dp
+ * RenderEffect, same scale headroom).
+ */
+@Composable
+private fun DetailAmbientBackdrop(
+    coverUrl: String,
+    coverRequest: ImageRequest?,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.clip(RoundedCornerShape(0.dp))) {
+        val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.24f
+                    scaleY = 1.24f
+                }
+                .blur(28.dp)
+        } else {
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.18f
+                    scaleY = 1.18f
+                    alpha = 0.55f
+                }
+        }
+        Box(
+            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+                COUITheme.colorScheme.containerRed,
+                COUITheme.colorScheme.backgroundWithCard,
+            ))),
+        )
+        if (coverUrl.isNotBlank()) {
+            AsyncImage(
+                model = coverRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = blurModifier,
+            )
+        }
+        // Soft ambient vignette & seamless bottom melt into the current theme background.
+        // The vignette itself is pure black over the photo (a photo scrim, not UI chrome),
+        // so it stays black in both themes; only its bottom stop follows the theme.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.36f),
+                        0.48f to Color.Black.copy(alpha = 0.16f),
+                        1.0f to COUITheme.colorScheme.backgroundWithCard,
+                    ),
+                ),
+        )
+    }
+}
+
 @Composable
 private fun CinemaDetailContent(
     state: HongguoUiState,
@@ -137,7 +226,7 @@ private fun CinemaDetailContent(
     val coverUrl = coverCandidates.firstOrNull { it !in failedCoverUrls }.orEmpty()
     val coverContext = LocalContext.current
     val coverRequest = remember(coverContext, coverUrl) {
-        coverUrl.takeIf(String::isNotEmpty)?.let { ImageRequest.Builder(coverContext).data(it).crossfade(true).build() }
+        coverUrl.takeIf(String::isNotEmpty)?.let { ImageRequest.Builder(coverContext).data(it).crossfade(AppMotion.ImageCrossfadeMillis).build() }
     }
     var posterLoaded by remember(card.id, coverUrl) { mutableStateOf(false) }
     val title = detail?.title?.takeIf { it.isNotBlank() } ?: card.title
@@ -149,6 +238,7 @@ private fun CinemaDetailContent(
     var summaryExpanded by rememberSaveable(card.id) { mutableStateOf(false) }
     var posterPreviewOpen by rememberSaveable(card.id) { mutableStateOf(false) }
     var reviewsOpen by rememberSaveable(card.id) { mutableStateOf(false) }
+    var downloadPickerOpen by rememberSaveable(card.id) { mutableStateOf(false) }
     // The hero geometry is frozen at the project's fixed 3:4 poster ratio. The loaded poster's
     // intrinsic ratio must not resize the hero (and with it the backdrop height and the list's
     // scroll anchor) once content is on screen; the poster itself is fitted inside the box.
@@ -159,7 +249,7 @@ private fun CinemaDetailContent(
     val wideEpisodeList = rememberLazyListState()
     val infoList = if (wide) wideInfoList else portraitList
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val posterTop = if (wide) 52.dp else statusTop + 52.dp
+    val posterTop = statusTop + 52.dp
     val posterHeight = posterWidth / posterRatio
     // Exactly the foreground hero row's height (posterTop + posterHeight + its 4.dp bottom
     // padding), so the ambient backdrop and the foreground never disagree about the hero's size.
@@ -170,15 +260,31 @@ private fun CinemaDetailContent(
     val episodeLabel = detail?.episodes?.getOrNull(state.episodePosition)?.index
         ?: detail?.episodes?.firstOrNull()?.index
 
+    val allDownloads by model.downloadManager.downloads.collectAsStateWithLifecycle()
+    val downloadedEpisodeIds = remember(card.id, allDownloads) {
+        allDownloads.filter { it.series.id == card.id && it.state == DownloadState.COMPLETED }
+            .mapTo(HashSet()) { it.episode.id }
+    }
+    val activeDownloadCount = remember(card.id, allDownloads) {
+        allDownloads.count { it.series.id == card.id && it.state in setOf(DownloadState.QUEUED, DownloadState.DOWNLOADING) }
+    }
+
     val episodes: LazyListScope.() -> Unit = {
         if (detail != null) {
-            detailEpisodes(detail, state.episodePosition, range, reverseOrder,
+            detailEpisodes(
+                detail = detail,
+                episodePosition = state.episodePosition,
+                range = range,
+                reverseOrder = reverseOrder,
+                downloadedEpisodeIds = downloadedEpisodeIds,
+                activeDownloadCount = activeDownloadCount,
                 onRange = { range = it },
                 onToggleSort = {
                     reverseOrder = !reverseOrder
                     range = -1
                 },
                 onPlay = model::playEpisode,
+                onDownload = { downloadPickerOpen = true },
             )
         }
     }
@@ -188,6 +294,15 @@ private fun CinemaDetailContent(
         // blurs sample the host's layer. Recording this scrolling column into a backdrop
         // nobody consumed made pull-downs surface blank frames instead of the page.
         Box(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard)) {
+            // Round 15's fixed copy of DetailAmbientBackdrop behind this list was
+            // removed in round 16: it was the detail page's "drawn twice" bug —
+            // the same blurred cover painted twice from two different anchors
+            // (frame-proven in the round-15 acceptance recording: the cover
+            // appears twice with a hard seam during pull-down, and the fixed
+            // photo layer shows through the list's transparent areas while
+            // scrolling). Pull-down continuity now comes from a gradient strip
+            // inside the hero item itself (see the hero item below), which
+            // scrolls with the item and can never duplicate the backdrop.
             CouiLazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -200,59 +315,40 @@ private fun CinemaDetailContent(
                 // Full-bleed backdrop, uncut poster and adjacent detail information
                 item(key = "hero") {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        // Ambient blurred backdrop running edge-to-edge under the transparent status bar
+                        // Upward gradient extension (round 16): a strip drawn
+                        // inside this item, above the backdrop's top edge, in
+                        // the backdrop's own top tones (its base containerRed
+                        // darkened by the same black vignette stops the
+                        // backdrop itself applies — 0.52 at the far end easing
+                        // to the backdrop's 0.36 top tone at the junction). At
+                        // rest it sits above the list's top edge and is never
+                        // visible, so the resting hero — blur strength and
+                        // extent included — is untouched; on a pull-down it
+                        // covers the exposed strip with a gradient continuous
+                        // with the backdrop instead of the pane's light
+                        // background. It is part of the item, so it scrolls
+                        // with the hero and can never paint a second copy of
+                        // the cover (the round-15 fixed-layer bug). 240dp
+                        // covers any realistic overscroll displacement.
+                        val heroTopTone = COUITheme.colorScheme.containerRed
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(backdropHeight)
-                                .clip(RoundedCornerShape(0.dp)),
-                        ) {
-                            val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        scaleX = 1.24f
-                                        scaleY = 1.24f
-                                    }
-                                    .blur(28.dp)
-                            } else {
-                                Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        scaleX = 1.18f
-                                        scaleY = 1.18f
-                                        alpha = 0.55f
-                                    }
-                            }
-                            Box(
-                                Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-                                    COUITheme.colorScheme.containerRed,
-                                    COUITheme.colorScheme.backgroundWithCard,
-                                ))),
-                            )
-                            if (coverUrl.isNotBlank()) {
-                                AsyncImage(
-                                    model = coverRequest,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = blurModifier,
-                                )
-                            }
-                            // Soft ambient vignette & seamless bottom melt into the current theme background.
-                            // The vignette itself is pure black over the photo (a photo scrim, not UI chrome),
-                            // so it stays black in both themes; only its bottom stop follows the theme.
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            0.0f to Color.Black.copy(alpha = 0.36f),
-                                            0.48f to Color.Black.copy(alpha = 0.16f),
-                                            1.0f to COUITheme.colorScheme.backgroundWithCard,
-                                        ),
+                                .height(240.dp)
+                                .offset(y = (-240).dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to heroTopTone.blendWith(Color.Black, 0.52f),
+                                        1f to heroTopTone.blendWith(Color.Black, 0.36f),
                                     ),
-                            )
-                        }
+                                ),
+                        )
+                        // Ambient blurred backdrop running edge-to-edge under the transparent status bar
+                        DetailAmbientBackdrop(
+                            coverUrl = coverUrl,
+                            coverRequest = coverRequest,
+                            modifier = Modifier.fillMaxWidth().height(backdropHeight),
+                        )
 
                         // Foreground A1 Hero: Left uncut vertical poster + Right title, single-line meta & 2+1 stats bento
                         Row(
@@ -390,24 +486,53 @@ private fun CinemaDetailContent(
                 if (!wide) detailLoadState(state, model)
 
                 if (detail != null) {
+                    // Section appearance (round 15): these sections materialize
+                    // asynchronously when the detail payload lands — 相关作品
+                    // used to pop in within one frame and shove the episode
+                    // grid down mid-scroll, which the round-13 recording reads
+                    // as the detail page's internal "ghosting". They now fade
+                    // in on the shared fade tier (a single translucent layer
+                    // over the opaque page background — never two contents in
+                    // the same pixels) while the items below glide to their
+                    // new positions on the shared placement spring instead of
+                    // being shoved. Items present at first composition do not
+                    // animate; only later arrivals do.
                     if (detail.summary.isNotBlank()) {
                         item(key = "summary") {
                             DetailSummary(
                                 detail.summary, summaryExpanded, { summaryExpanded = !summaryExpanded },
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = AppMotion.fadeSpec(),
+                                    placementSpec = AppMotion.springSpec(),
+                                    fadeOutSpec = AppMotion.fadeSpec(),
+                                ).padding(horizontal = 16.dp),
                             )
                         }
                     }
 
                     if (state.related.isNotEmpty()) {
                         item(key = "related") {
-                            RelatedWorksSection(state, model, accountModel, horizontalPadding = 16)
+                            Box(
+                                Modifier.animateItem(
+                                    fadeInSpec = AppMotion.fadeSpec(),
+                                    placementSpec = AppMotion.springSpec(),
+                                    fadeOutSpec = AppMotion.fadeSpec(),
+                                ),
+                            ) {
+                                RelatedWorksSection(state, model, accountModel, horizontalPadding = 16)
+                            }
                         }
                     }
 
                     if (detail.cast.isNotEmpty()) {
                         item(key = "cast") {
-                            Box(Modifier.padding(horizontal = 16.dp)) {
+                            Box(
+                                Modifier.animateItem(
+                                    fadeInSpec = AppMotion.fadeSpec(),
+                                    placementSpec = AppMotion.springSpec(),
+                                    fadeOutSpec = AppMotion.fadeSpec(),
+                                ).padding(horizontal = 16.dp),
+                            ) {
                                 CastSection(detail.cast)
                             }
                         }
@@ -430,8 +555,8 @@ private fun CinemaDetailContent(
                 }
             }
 
-            // Keep light status-bar icons while the blurred backdrop is visibly behind the transparent bar
-            if (!wide) DetailStatusBar(infoList, backdropHeight - 48.dp)
+            // Keep light status-bar icons while the blurred backdrop or landscape poster lightbox is behind the bar.
+            DetailStatusBar(infoList, backdropHeight - 48.dp, forceUnderBar = wide && posterPreviewOpen)
         }
     }
 
@@ -485,12 +610,28 @@ private fun CinemaDetailContent(
             initialPage = state.reviewFirstPage, onDismiss = { reviewsOpen = false },
             pageLoader = { offset -> model.loadSeriesReviews(card.id, offset) },
         )
+        if (downloadPickerOpen && pageActive && detail.episodes.isNotEmpty()) {
+            val downloadDetail = if (detail.cover == coverUrl) detail else detail.copy(cover = coverUrl)
+            DownloadEpisodePicker(
+                detail = downloadDetail,
+                quality = state.playbackQuality,
+                manager = model.downloadManager,
+                currentEpisodeIndex = state.episodePosition.coerceAtLeast(0),
+                onOpenManager = {
+                    downloadPickerOpen = false
+                    model.closeDetail()
+                    model.openDownloadManager()
+                },
+                onDismiss = { downloadPickerOpen = false },
+            )
+        }
     }
 
     if (posterPreviewOpen && posterLoaded) {
         DetailPosterLightbox(
             url = coverUrl,
             title = title,
+            wide = wide,
             onDismiss = { posterPreviewOpen = false },
         )
     }
@@ -576,8 +717,9 @@ private fun DetailActions(
         // Button (the library component for the ColorOS control), not a clickable
         // Surface: same fills, busy spinner and label; the 1.dp outline the Surface
         // carried is kept as a border over the Button's capsule.
+        val favoriteHaptics = rememberAppHaptics()
         Button(
-            onClick = { model.toggleFavorite(card) },
+            onClick = { favoriteHaptics(AppHaptic.Tap); model.toggleFavorite(card) },
             enabled = !busy,
             colors = ButtonDefaults.buttonColors(
                 color = if (favorite) COUITheme.colorScheme.containerRed else COUITheme.colorScheme.cardBackground,
@@ -591,30 +733,44 @@ private fun DetailActions(
                 .testTag("favorite_toggle")
                 .semantics { contentDescription = favoriteLabel },
         ) {
-            if (busy) {
-                CircularProgressIndicator(
-                    colors = ProgressIndicatorDefaults.loadingViewColors(
-                        foregroundColor = favoriteColor, backgroundColor = Color.Transparent,
-                    ),
-                    strokeWidth = 2.dp,
-                    size = 18.dp,
-                )
-            } else {
-                Icon(
-                    imageVector = if (favorite) COUIIcons.FavoritesFill else COUIIcons.Favorites,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = favoriteColor,
+            // 图标 ↔ 转圈与收藏状态互换都走第十三轮的共享状态切换规格（StateSwap.kt），
+            // 不再硬换；文字标签同档淡化。忙碌 / 核对 / 收藏三态与文案一字未动。
+            AnimatedLoadingSwap(
+                loading = busy,
+                spinner = {
+                    CircularProgressIndicator(
+                        colors = ProgressIndicatorDefaults.loadingViewColors(
+                            foregroundColor = favoriteColor, backgroundColor = Color.Transparent,
+                        ),
+                        strokeWidth = 2.dp,
+                        size = 18.dp,
+                    )
+                },
+                content = {
+                    AnimatedIconSwap(favorite) { fav ->
+                        Icon(
+                            imageVector = if (fav) COUIIcons.FavoritesFill else COUIIcons.Favorites,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = if (fav) COUITheme.colorScheme.primaryText else COUITheme.colorScheme.labelPrimary,
+                        )
+                    }
+                },
+            )
+            Spacer(Modifier.width(5.dp))
+            AnimatedContent(
+                targetState = if (uncertain) "核对" else if (favorite) "已收藏" else "收藏",
+                transitionSpec = { fadeIn(AppMotion.stateFadeSpec()) togetherWith fadeOut(AppMotion.stateFadeSpec()) },
+                label = "favoriteToggleLabel",
+            ) { label ->
+                Text(
+                    text = label,
+                    color = favoriteColor,
+                    style = COUITheme.textStyles.bodyM,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                 )
             }
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = if (uncertain) "核对" else if (favorite) "已收藏" else "收藏",
-                color = favoriteColor,
-                style = COUITheme.textStyles.bodyM,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
         }
     }
 }
@@ -638,14 +794,17 @@ private fun DetailSummary(
                 color = COUITheme.colorScheme.labelPrimary
             )
             if (summary.length > 68) {
-                Text(text = if (expanded) "收起" else "展开",
-                    style = COUITheme.textStyles.bodyXS.copy(fontWeight = FontWeight.Medium),
-                    color = COUITheme.colorScheme.primaryText,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onToggle)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                        .testTag("detail_summary_toggle")
+                // COUI 第十九轮：COUI 无底色 TextButton，尺寸、内边距、字号、颜色沿用原手绘版本。
+                TextButton(
+                    text = if (expanded) "收起" else "展开",
+                    onClick = onToggle,
+                    modifier = Modifier.testTag("detail_summary_toggle"),
+                    minWidth = 0.dp,
+                    minHeight = 0.dp,
+                    colors = ButtonDefaults.textButtonColorsBorderless(textColor = COUITheme.colorScheme.primaryText),
+                    insideMargin = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    textStyle = COUITheme.textStyles.bodyXS.copy(fontWeight = FontWeight.Medium),
+                    materialBackdrop = false,
                 )
             }
         }
@@ -667,9 +826,12 @@ private fun LazyListScope.detailEpisodes(
     episodePosition: Int,
     range: Int,
     reverseOrder: Boolean,
+    downloadedEpisodeIds: Set<String>,
+    activeDownloadCount: Int,
     onRange: (Int) -> Unit,
     onToggleSort: () -> Unit,
     onPlay: (Int) -> Unit,
+    onDownload: () -> Unit,
 ) {
     if (detail.episodes.isEmpty()) return
     val orderedIndices = if (reverseOrder) detail.episodes.indices.reversed() else detail.episodes.indices.toList()
@@ -679,7 +841,16 @@ private fun LazyListScope.detailEpisodes(
 
     item(key = "episode_header") {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            // Placement spring only, no fades (round 15): the header and the
+            // grid glide when a section appears above them, but a range/sort
+            // switch swaps the rows' content hard — fading rows out and in at
+            // the same grid slots would cross-fade two episode grids in the
+            // same pixels, the exact double-exposure this round removes.
+            modifier = Modifier.animateItem(
+                fadeInSpec = null,
+                placementSpec = AppMotion.springSpec(),
+                fadeOutSpec = null,
+            ).fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -687,45 +858,62 @@ private fun LazyListScope.detailEpisodes(
                 style = COUITheme.textStyles.headlineS.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
                 color = COUITheme.colorScheme.labelPrimary
             )
-            Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (ranges.size > 1) {
-                    ranges.forEachIndexed { i, indices ->
-                        val selected = i == currentRange
-                        Text(
-                            text = "${detail.episodes[indices.first()].index}-${detail.episodes[indices.last()].index}",
-                            style = COUITheme.textStyles.bodyS,
-                            color = if (selected) COUITheme.colorScheme.primaryText else COUITheme.colorScheme.labelSecondary,
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            modifier = Modifier
-                                .quietSelectable(selected) { onRange(i) }
-                                .heightIn(min = 36.dp)
-                                .wrapContentHeight()
-                                .testTag("episode_range_$i"),
-                        )
-                    }
+            // COUI 第二十轮（B5）：选集范围改用 COUI ChipTabRow（COUIChipTabLayout 胶囊 tab，自带横向
+            // 滚动、边缘渐隐、点选被截断的胶囊会自动滚入视野）。只有一段时不显示，与原来一致。
+            if (ranges.size > 1) {
+                val rangeLabels = ranges.map { indices ->
+                    "${detail.episodes[indices.first()].index}-${detail.episodes[indices.last()].index}"
                 }
+                ChipTabRow(
+                    tabs = rangeLabels,
+                    selectedTabIndex = currentRange,
+                    onTabSelected = onRange,
+                    modifier = Modifier.weight(1f).testTag("episode_ranges"),
+                    // 头部行已有 16dp 页边距，胶囊不再叠库默认的 16dp 内缩。
+                    horizontalPadding = 0.dp,
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
             }
             if (detail.episodes.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onToggleSort)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .testTag("detail_episode_sort"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                // COUI 第十九轮：COUI 无底色 Button（内容 lambda 放图标 + 文字），尺寸、间距、颜色沿用原值。
+                Button(
+                    onClick = onToggleSort,
+                    modifier = Modifier.testTag("detail_episode_sort"),
+                    minWidth = 0.dp,
+                    minHeight = 0.dp,
+                    colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent,
+                        contentColor = COUITheme.colorScheme.labelSecondary),
+                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    materialBackdrop = false,
                 ) {
                     Icon(COUIIcons.Sort, null, Modifier.size(14.dp), tint = COUITheme.colorScheme.labelSecondary)
+                    Spacer(Modifier.width(3.dp))
                     Text(if (reverseOrder) "倒序" else "正序",
                         style = COUITheme.textStyles.bodyXS,
                         color = COUITheme.colorScheme.labelSecondary
                     )
                 }
+            }
+            val downloadLabel = when {
+                activeDownloadCount > 0 -> "缓存中"
+                downloadedEpisodeIds.isNotEmpty() -> "已下${downloadedEpisodeIds.size}"
+                else -> "下载"
+            }
+            // 上游 #53 下载入口：与「正序/倒序」同一种 COUI 无底色按钮，主题色图标与文字。
+            Button(
+                onClick = onDownload,
+                modifier = Modifier.testTag("detail_download"),
+                minWidth = 0.dp,
+                minHeight = 0.dp,
+                colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent,
+                    contentColor = COUITheme.colorScheme.primaryText),
+                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                materialBackdrop = false,
+            ) {
+                Icon(COUIIcons.Download, null, Modifier.size(14.dp), tint = COUITheme.colorScheme.primaryText)
+                Spacer(Modifier.width(3.dp))
+                Text(downloadLabel, style = COUITheme.textStyles.bodyXS, color = COUITheme.colorScheme.primaryText, maxLines = 1)
             }
         }
     }
@@ -733,18 +921,23 @@ private fun LazyListScope.detailEpisodes(
     val activeIndices = ranges.getOrElse(currentRange) { emptyList() }
     items(activeIndices.chunked(6), key = { "ep_row_${it.first()}_$reverseOrder" }) { row ->
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.animateItem(
+                fadeInSpec = null,
+                placementSpec = AppMotion.springSpec(),
+                fadeOutSpec = null,
+            ).fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             row.forEach { index ->
                 val selected = episodePosition == index
+                val cached = detail.episodes[index].id in downloadedEpisodeIds
                 Surface(
                     onClick = { onPlay(index) },
                     shape = CircleShape,
                     color = if (selected) COUITheme.colorScheme.primary else COUITheme.colorScheme.container4,
                     modifier = Modifier.weight(1f).heightIn(min = 44.dp).testTag("episode_$index"),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
                             text = "${detail.episodes[index].index}",
                             style = COUITheme.textStyles.bodyM,
@@ -753,6 +946,16 @@ private fun LazyListScope.detailEpisodes(
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             modifier = Modifier.padding(vertical = 10.dp),
                         )
+                        if (cached) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp)
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) OnOrange else StatusOk)
+                            )
+                        }
                     }
                 }
             }
@@ -768,57 +971,79 @@ private fun LazyListScope.detailEpisodes(
  * 背景是盖在照片上的纯黑遮罩（照片面常暗，深浅主题下都保持黑色），不是 UI 配色。
  */
 @Composable
-private fun DetailPosterLightbox(url: String, title: String, onDismiss: () -> Unit) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.92f))
-                .clickable(onClick = onDismiss)
-                .testTag("detail_poster_lightbox"),
-            contentAlignment = Alignment.Center,
+private fun DetailPosterLightbox(url: String, title: String, wide: Boolean, onDismiss: () -> Unit) {
+    // 上游：旋转时按横竖屏重建 Dialog，否则 window 的 decorFitsSystemWindows 不会跟着变。
+    key(wide) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                // 横屏让遮罩铺到状态栏区域；竖屏保持原来的窗口内边距。
+                decorFitsSystemWindows = !wide,
+            ),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 48.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(true).build(),
-                    contentDescription = "$title 原图海报",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .clip(DramaPosterShape),
-                )
-                Text(text = "完整海报 · 点击任意位置关闭",
-                    style = COUITheme.textStyles.bodyXS,
-                    color = COUITheme.colorScheme.labelOnColor.copy(alpha = 0.72f)
-                )
+            if (wide) {
+                // 上游横屏：原图铺满、0.36 透黑底与状态栏压图一致，点任意位置关闭。
+                val view = LocalView.current
+                LaunchedEffect(Unit) {
+                    (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
+                }
             }
-            IconButton(
-                onClick = onDismiss,
-                material = false,
+            Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(16.dp)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(COUITheme.colorScheme.labelOnColor.copy(alpha = 0.14f)),
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = if (wide) 0.36f else 0.92f))
+                    .clickable(onClick = onDismiss)
+                    .testTag("detail_poster_lightbox"),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(COUIIcons.Close, contentDescription = "关闭原图", tint = COUITheme.colorScheme.labelOnColor)
+                if (wide) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(AppMotion.ImageCrossfadeMillis).build(),
+                        contentDescription = "$title 原图海报",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 48.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(AppMotion.ImageCrossfadeMillis).build(),
+                            contentDescription = "$title 原图海报",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false)
+                                .clip(DramaPosterShape),
+                        )
+                        Text(text = "完整海报 · 点击任意位置关闭",
+                            style = COUITheme.textStyles.bodyXS,
+                            color = COUITheme.colorScheme.labelOnColor.copy(alpha = 0.72f)
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        material = false,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(16.dp)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(COUITheme.colorScheme.labelOnColor.copy(alpha = 0.14f)),
+                    ) {
+                        Icon(COUIIcons.Close, contentDescription = "关闭原图", tint = COUITheme.colorScheme.labelOnColor)
+                    }
+                }
             }
         }
     }
 }
-
 /** 演员表: 横向头像行，点击演员展开简介；上游未返回数据时隐藏。 */
 @Composable
 internal fun CastSection(cast: List<CastMember>) {
@@ -849,7 +1074,7 @@ internal fun CastSection(cast: List<CastMember>) {
                     ) {
                         if (member.avatar.isNotBlank()) {
                             AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current).data(member.avatar).crossfade(true).build(),
+                                model = ImageRequest.Builder(LocalContext.current).data(member.avatar).crossfade(AppMotion.ImageCrossfadeMillis).build(),
                                 contentDescription = member.name,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize().clip(CircleShape),

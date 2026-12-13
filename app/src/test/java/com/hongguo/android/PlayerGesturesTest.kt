@@ -8,14 +8,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 import java.util.TimeZone
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Tune
+import io.github.suqi8.coui.kmp.icon.extended.VolumeOff
+import io.github.suqi8.coui.kmp.icon.extended.VolumeUp
 
 class PlayerGesturesTest {
     @Test fun defaultsAndKeyParsingFallBackSafely() {
         val defaults = PlayerGestureSettings()
         assertEquals(LandscapeVerticalGesture.BRIGHTNESS, defaults.leftVertical)
+        assertEquals(LandscapeVerticalGesture.SWITCH_EPISODE, defaults.middleVertical)
         assertEquals(LandscapeVerticalGesture.VOLUME, defaults.rightVertical)
         assertEquals(LandscapeHorizontalGesture.SEEK, defaults.horizontal)
         assertTrue(defaults.hasAnyEnabled)
+        assertEquals(defaults, PlayerGestureSettings.fromStored(left = null, right = null, horizontal = null, middle = null))
 
         assertEquals(
             LandscapeVerticalGesture.VOLUME,
@@ -38,8 +44,26 @@ class PlayerGesturesTest {
                 leftVertical = LandscapeVerticalGesture.NONE,
                 rightVertical = LandscapeVerticalGesture.NONE,
                 horizontal = LandscapeHorizontalGesture.NONE,
+                middleVertical = LandscapeVerticalGesture.NONE,
             ).hasAnyEnabled,
         )
+    }
+
+    @Test fun savedSideAssignmentsAndExplicitlyDisabledGesturesSurviveTheNewMiddleRegion() {
+        val legacy = PlayerGestureSettings.fromStored(left = "volume", right = "switch_episode", horizontal = "none", middle = null)
+        assertEquals(LandscapeVerticalGesture.VOLUME, legacy.leftVertical)
+        assertEquals(LandscapeVerticalGesture.SWITCH_EPISODE, legacy.rightVertical)
+        assertEquals(LandscapeHorizontalGesture.NONE, legacy.horizontal)
+        assertEquals(LandscapeVerticalGesture.SWITCH_EPISODE, legacy.middleVertical)
+
+        val disabled = PlayerGestureSettings.fromStored(left = "none", right = "none", horizontal = "none", middle = null)
+        assertEquals(LandscapeVerticalGesture.NONE, disabled.middleVertical)
+        assertFalse(disabled.hasAnyEnabled)
+        val reenabled = PlayerGestureSettings.fromStored(left = "none", right = "none", horizontal = "none", middle = "brightness")
+        assertEquals(LandscapeVerticalGesture.BRIGHTNESS, reenabled.middleVertical)
+        assertTrue(reenabled.hasAnyEnabled)
+        val changedSide = PlayerGestureSettings.fromStored(left = "volume", right = "none", horizontal = "none", middle = "none")
+        assertEquals(LandscapeVerticalGesture.NONE, changedSide.middleVertical)
     }
 
     @Test fun landscapeDragExcludesAllFourSystemEdges() {
@@ -52,20 +76,27 @@ class PlayerGesturesTest {
         assertFalse(landscapeGestureMayStart(500f, 200f, 1000f, 0f, 40f, 40f, 60f, 40f))
     }
 
-    @Test fun landscapeGestureResolutionRespectsSideAndCustomization() {
+    @Test fun landscapeGestureResolutionRespectsThirdsAndCustomization() {
         val defaults = PlayerGestureSettings()
         assertEquals(
             LandscapeGestureKind.BRIGHTNESS,
-            resolveLandscapeGestureKind(200f, 1000f, 10f, -60f, defaults),
+            resolveLandscapeGestureKind(299f, 900f, 10f, -60f, defaults),
+        )
+        assertEquals(
+            LandscapeGestureKind.SWITCH_EPISODE,
+            resolveLandscapeGestureKind(300f, 900f, 10f, -60f, defaults),
+        )
+        assertEquals(
+            LandscapeGestureKind.SWITCH_EPISODE,
+            resolveLandscapeGestureKind(599f, 900f, 10f, -60f, defaults),
         )
         assertEquals(
             LandscapeGestureKind.VOLUME,
-            resolveLandscapeGestureKind(800f, 1000f, 10f, -60f, defaults),
+            resolveLandscapeGestureKind(600f, 900f, 10f, -60f, defaults),
         )
-        assertEquals(
-            LandscapeGestureKind.HORIZONTAL_SEEK,
-            resolveLandscapeGestureKind(200f, 1000f, 80f, 12f, defaults),
-        )
+        for (start in listOf(100f, 450f, 800f)) {
+            assertEquals(LandscapeGestureKind.HORIZONTAL_SEEK, resolveLandscapeGestureKind(start, 900f, 80f, 12f, defaults))
+        }
 
         val swapped = PlayerGestureSettings(
             leftVertical = LandscapeVerticalGesture.VOLUME,
@@ -88,6 +119,33 @@ class PlayerGesturesTest {
             LandscapeGestureKind.VOLUME,
             resolveLandscapeGestureKind(800f, 1000f, 4f, -50f, leftDisabled),
         )
+        val middleDisabled = defaults.copy(middleVertical = LandscapeVerticalGesture.NONE)
+        assertNull(resolveLandscapeGestureKind(500f, 1000f, 4f, -50f, middleDisabled))
+        assertEquals(LandscapeGestureKind.HORIZONTAL_SEEK, resolveLandscapeGestureKind(500f, 1000f, 80f, 12f, middleDisabled))
+    }
+
+    @Test fun episodeSwipeIsConfigurablePerSideAndLeavesHorizontalSeekAlone() {
+        val action = LandscapeVerticalGesture.fromKey("switch_episode", LandscapeVerticalGesture.NONE)
+        assertEquals(LandscapeVerticalGesture.SWITCH_EPISODE, action)
+        val left = PlayerGestureSettings(leftVertical = action, rightVertical = LandscapeVerticalGesture.VOLUME)
+        val right = PlayerGestureSettings(leftVertical = LandscapeVerticalGesture.BRIGHTNESS, rightVertical = action)
+        assertEquals(LandscapeGestureKind.SWITCH_EPISODE, resolveLandscapeGestureKind(250f, 1000f, 5f, -60f, left))
+        assertEquals(LandscapeGestureKind.VOLUME, resolveLandscapeGestureKind(750f, 1000f, 5f, -60f, left))
+        assertEquals(LandscapeGestureKind.SWITCH_EPISODE, resolveLandscapeGestureKind(750f, 1000f, 5f, 60f, right))
+        assertEquals(LandscapeGestureKind.BRIGHTNESS, resolveLandscapeGestureKind(250f, 1000f, 5f, 60f, right))
+        assertEquals(LandscapeGestureKind.HORIZONTAL_SEEK, resolveLandscapeGestureKind(750f, 1000f, 60f, 5f, right))
+    }
+
+    @Test fun episodeSwipeUsesProjectedDistanceAndChangesAtMostOneEpisode() {
+        assertEquals(1, landscapeEpisodeDirection(-150f, 0f, 500f))
+        assertEquals(-1, landscapeEpisodeDirection(150f, 0f, 500f))
+        assertEquals(0, landscapeEpisodeDirection(-149f, 0f, 500f))
+        assertEquals(0, landscapeEpisodeDirection(149f, 0f, 500f))
+        assertEquals(0, landscapeEpisodeDirection(150f, 0f, 1000f))
+        assertEquals(1, landscapeEpisodeDirection(-70f, -500f, 500f))
+        assertEquals(-1, landscapeEpisodeDirection(70f, 500f, 500f))
+        assertEquals(0, landscapeEpisodeDirection(160f, -500f, 500f))
+        assertEquals(1, landscapeEpisodeDirection(-400f, -5000f, 500f))
     }
 
     @Test fun verticalAdjustmentScalesAndClampsCleanly() {
@@ -127,5 +185,37 @@ class PlayerGesturesTest {
         } finally {
             TimeZone.setDefault(originalZone)
         }
+    }
+
+    @Test fun levelButtonDragTrackAndOverdragHelpersBehaveSmoothly() {
+        // Incremental vertical drag from a held button: upward increases, downward decreases, zero dead-zone at bounds.
+        assertEquals(0.75f, adjustedButtonDragLevel(0.5f, -50f, 200f), 0.001f)
+        assertEquals(0.25f, adjustedButtonDragLevel(0.5f, 50f, 200f), 0.001f)
+        assertEquals(1f, adjustedButtonDragLevel(0.9f, -100f, 200f), 0.001f)
+        assertEquals(0.95f, adjustedButtonDragLevel(1f, 10f, 200f), 0.001f)
+        assertEquals(0f, adjustedButtonDragLevel(0.1f, 100f, 200f), 0.001f)
+        assertEquals(0.05f, adjustedButtonDragLevel(0f, -10f, 200f), 0.001f)
+
+        // Direct touch mapping on the expanded vertical slider track (top = 100%, bottom = 0%).
+        assertEquals(1f, levelFromVerticalTrackPosition(0f, 100f), 0.001f)
+        assertEquals(0.5f, levelFromVerticalTrackPosition(50f, 100f), 0.001f)
+        assertEquals(0f, levelFromVerticalTrackPosition(100f, 100f), 0.001f)
+        assertEquals(1f, levelFromVerticalTrackPosition(-20f, 100f), 0.001f)
+        assertEquals(0f, levelFromVerticalTrackPosition(150f, 100f), 0.001f)
+        assertEquals(0f, levelFromVerticalTrackPosition(20f, 0f), 0.001f)
+
+        // Rubber-band overdrag stays bounded and symmetric.
+        assertEquals(0f, dampedOverdragOffsetPx(0f, 12f), 0.0001f)
+        val pullUp = dampedOverdragOffsetPx(-120f, 12f)
+        val pullDown = dampedOverdragOffsetPx(120f, 12f)
+        assertTrue(pullUp < 0f && pullUp > -12f)
+        assertEquals(-pullUp, pullDown, 0.0001f)
+
+        // Adaptive icon selection for brightness and volume levels.
+        assertEquals(COUIIcons.Tune, levelControlIcon(PlayerLevelControl.BRIGHTNESS, 0f, active = true))
+        assertEquals(COUIIcons.VolumeUp, levelControlIcon(PlayerLevelControl.VOLUME, 0f, active = false))
+        assertEquals(COUIIcons.VolumeOff, levelControlIcon(PlayerLevelControl.VOLUME, 0f, active = true))
+        assertEquals(COUIIcons.VolumeUp, levelControlIcon(PlayerLevelControl.VOLUME, 0.35f, active = true))
+        assertEquals(COUIIcons.VolumeUp, levelControlIcon(PlayerLevelControl.VOLUME, 0.75f, active = true))
     }
 }
