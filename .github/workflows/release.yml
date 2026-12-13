@@ -112,8 +112,16 @@ jobs:
             echo "::error::tag $REF_NAME 与 APK 版本 $version_name 不一致（应为 $tag）。"; exit 1
           fi
 
-          certs=$("$tools/apksigner" verify --print-certs "$apk")
-          actual=$(grep -m1 "Signer #1 certificate SHA-256 digest:" <<<"$certs" | awk '{print tolower($NF)}')
+          apksigner="$tools/apksigner"
+          [ -x "$apksigner" ] || apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          echo "apksigner: $apksigner"
+          rc=0
+          certs=$("$apksigner" verify --print-certs "$apk" 2>&1) || rc=$?
+          echo "$certs" | grep -iE "signer|error|warning|verif" | head -n 20 || true
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::apksigner verify 返回 $rc，签名校验未通过。"; exit 1
+          fi
+          actual=$(grep -m1 -iE "Signer #1 certificate SHA-256 digest" <<<"$certs" | awk '{print tolower($NF)}' || true)
           if [ "$actual" != "$EXPECTED_CERT_SHA256" ]; then
             echo "::error::签名证书 SHA-256 为 $actual，不是正式证书 $EXPECTED_CERT_SHA256，停止发布。"; exit 1
           fi
