@@ -29,6 +29,8 @@ import com.hongguo.android.comments.SeriesReviewFormat
 import com.hongguo.android.comments.SeriesReviewPage
 import com.hongguo.android.danmaku.DanmakuEmoji
 import com.hongguo.android.ui.coui.panelBlur
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -401,13 +403,18 @@ private fun ReviewsFooter(loading: Boolean, failed: Boolean, hasMore: Boolean, o
 
 @Composable
 private fun ReviewsAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier.heightIn(min = 48.dp).clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, style = COUITheme.textStyles.bodyS, color = COUITheme.colorScheme.primaryText)
-    }
+    // COUI 第十九轮：COUI 无底色 TextButton；48dp 点击高度、内边距、字号、颜色沿用原值。
+    TextButton(
+        text = label,
+        onClick = onClick,
+        modifier = modifier,
+        minWidth = 0.dp,
+        minHeight = 48.dp,
+        colors = ButtonDefaults.textButtonColorsBorderless(textColor = COUITheme.colorScheme.primaryText),
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        textStyle = COUITheme.textStyles.bodyS,
+        materialBackdrop = false,
+    )
 }
 
 /**

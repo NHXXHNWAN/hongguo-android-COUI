@@ -2,7 +2,6 @@ package com.hongguo.android.ui.coui
 
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -54,18 +53,6 @@ fun rememberPageBackdrop(): LayerBackdrop? {
     return rememberLayerBackdrop(rememberGraphicsLayer()) {
         drawRect(background)
         drawContent()
-    }
-}
-
-/** The shell samples the active page's existing layer instead of recording it twice. */
-internal val LocalPublishNavBackdrop = staticCompositionLocalOf<((LayerBackdrop?) -> Unit)?> { null }
-
-@Composable
-internal fun PublishNavBackdrop(backdrop: LayerBackdrop?) {
-    val publish = LocalPublishNavBackdrop.current ?: return
-    DisposableEffect(publish, backdrop) {
-        publish(backdrop)
-        onDispose { publish(null) }
     }
 }
 

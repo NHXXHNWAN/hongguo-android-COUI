@@ -1,0 +1,178 @@
+name: Release
+
+# 推送 v* tag（例如 v0.9.3-beta.4-COUI）或手动运行时，用仓库 secrets 里的正式签名构建 release APK，
+# 校验签名证书后创建 GitHub Release，并上传 APK、应用内更新用的 update.json 和 SHA256SUMS。
+# 唯一需要的 secret：HONGGUO_KEYSTORE_BASE64（release keystore 文件的 base64；钥匙密码与别名是写在
+# app/build.gradle.kts 里的固定公开值）。缺失就直接失败，绝不发出 debug 签名的包。
+# 版本说明取 docs/releases/<tag>.md（与 scripts/prepare-release.ps1 的 -ReleaseNotesFile 同一来源）。
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: '标记为预发布（只有开启「测试版更新」的用户能收到；正式通道 latest 不会指向它）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # 正式签名证书 SHA-256（与 release-signing-coui.sha256 一致）；证书不符时发布失败。
+  EXPECTED_CERT_SHA256: 6c8c24f675592f46a11ccdb46c6f9e5d18c38152ade9bdad36a81b1b752871a9
+  BUILD_TOOLS: '37.0.0'
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Decode release keystore
+        env:
+          HONGGUO_KEYSTORE_BASE64: ${{ secrets.HONGGUO_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$HONGGUO_KEYSTORE_BASE64" ]; then
+            echo "::error::缺少 secret HONGGUO_KEYSTORE_BASE64。请在 Settings → Secrets and variables → Actions 添加后重试；不会发布 debug 签名的包。"
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$HONGGUO_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          if [ ! -s "$RUNNER_TEMP/release.jks" ]; then
+            echo "::error::HONGGUO_KEYSTORE_BASE64 解码后为空。"
+            exit 1
+          fi
+          echo "HONGGUO_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Set up JDK 21
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+          log-accepted-android-sdk-licenses: false
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@f236b35da9d031e13b1005234ebe4392ed54c580 # v5.0.0
+      - name: Build signed release APK and run JVM tests
+        run: ./gradlew :app:assembleRelease :app:testDebugUnitTest --console=plain
+      - name: Verify APK and prepare release assets
+        id: assets
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          apk=$(ls app/build/outputs/apk/release/*.apk | grep -v -- '-unsigned' | head -n 1 || true)
+          if [ -z "$apk" ]; then echo "::error::没有找到已签名的 release APK。"; exit 1; fi
+
+          badging=$("$tools/aapt2" dump badging "$apk")
+          if grep -q "^application-debuggable" <<<"$badging"; then
+            echo "::error::APK 可调试，不能作为正式版发布。"; exit 1
+          fi
+          package_line=$(grep -m1 "^package:" <<<"$badging")
+          application_id=$(sed -n "s/.* name='\([^']*\)'.*/\1/p" <<<"$package_line")
+          version_code=$(sed -n "s/.* versionCode='\([0-9]*\)'.*/\1/p" <<<"$package_line")
+          version_name=$(sed -n "s/.* versionName='\([^']*\)'.*/\1/p" <<<"$package_line")
+          min_sdk=$(grep -m1 "^minSdkVersion:" <<<"$badging" | sed -n "s/^minSdkVersion:'\([0-9]*\)'.*/\1/p")
+          if [ "$application_id" != "com.hongguo.android" ]; then
+            echo "::error::应用 ID 不是 com.hongguo.android（实际：$application_id）。"; exit 1
+          fi
+          if ! grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-beta\.[1-9][0-9]*)?(-COUI)?$' <<<"$version_name"; then
+            echo "::error::版本名 $version_name 不符合 x.y.z[-beta.N][-COUI]。"; exit 1
+          fi
+          if [ -z "$version_code" ] || [ -z "$min_sdk" ]; then
+            echo "::error::无法读取 versionCode / minSdk。"; exit 1
+          fi
+
+          tag="v$version_name"
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_NAME" != "$tag" ]; then
+            echo "::error::tag $REF_NAME 与 APK 版本 $version_name 不一致（应为 $tag）。"; exit 1
+          fi
+
+          certs=$("$tools/apksigner" verify --print-certs "$apk")
+          actual=$(grep -m1 "Signer #1 certificate SHA-256 digest:" <<<"$certs" | awk '{print tolower($NF)}')
+          if [ "$actual" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::签名证书 SHA-256 为 $actual，不是正式证书 $EXPECTED_CERT_SHA256，停止发布。"; exit 1
+          fi
+
+          notes_file="docs/releases/$tag.md"
+          if [ ! -s "$notes_file" ]; then
+            echo "::error::缺少版本说明 $notes_file。"; exit 1
+          fi
+
+          mkdir -p dist
+          apk_name="hongguo-android-$version_name.apk"
+          cp "$apk" "dist/$apk_name"
+          python3 - "$REPOSITORY" "$tag" "$apk_name" "$version_code" "$version_name" "$min_sdk" "$notes_file" <<'PY'
+          import datetime, hashlib, json, os, sys
+          repository, tag, apk_name, code, name, min_sdk, notes_file = sys.argv[1:]
+          path = os.path.join("dist", apk_name)
+          digest = hashlib.sha256()
+          with open(path, "rb") as f:
+              for chunk in iter(lambda: f.read(1 << 20), b""):
+                  digest.update(chunk)
+          with open(notes_file, encoding="utf-8") as f:
+              notes = f.read().strip()
+          if not notes or len(notes) > 32 * 1024:
+              sys.exit("Release notes must be 1..32768 characters (the app's limit).")
+          manifest = {
+              "schemaVersion": 1,
+              "applicationId": "com.hongguo.android",
+              "versionCode": int(code),
+              "versionName": name,
+              "apkUrl": f"https://github.com/{repository}/releases/download/{tag}/{apk_name}",
+              "sha256": digest.hexdigest(),
+              "sizeBytes": os.path.getsize(path),
+              "minSdk": int(min_sdk),
+              "notes": notes,
+              "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+          }
+          with open(os.path.join("dist", "update.json"), "w", encoding="utf-8") as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+          (cd dist && sha256sum "$apk_name" update.json > SHA256SUMS)
+
+          {
+            echo "tag=$tag"
+            echo "apk_name=$apk_name"
+            echo "version_name=$version_name"
+            echo "notes_file=$notes_file"
+          } >> "$GITHUB_OUTPUT"
+          echo "### $tag" >> "$GITHUB_STEP_SUMMARY"
+          echo "versionCode $version_code · 证书 SHA-256 $actual" >> "$GITHUB_STEP_SUMMARY"
+          cat dist/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.assets.outputs.tag }}
+          APK_NAME: ${{ steps.assets.outputs.apk_name }}
+          VERSION_NAME: ${{ steps.assets.outputs.version_name }}
+          NOTES_FILE: ${{ steps.assets.outputs.notes_file }}
+          PRERELEASE: ${{ inputs.prerelease == true }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG 已存在；如需重发请先删除旧 Release，或提高版本号。"; exit 1
+          fi
+          args=("$TAG" "dist/$APK_NAME" dist/update.json dist/SHA256SUMS
+                --title "$VERSION_NAME" --notes-file "$NOTES_FILE" --target "$GITHUB_SHA")
+          if [ "$PRERELEASE" = "true" ]; then args+=(--prerelease); else args+=(--latest); fi
+          gh release create "${args[@]}"
+      - name: Remove release keystore
+        if: ${{ always() }}
+        run: rm -f "$RUNNER_TEMP/release.jks"

@@ -6,6 +6,7 @@
     <string name="update_detecting">正在检测更新</string>
     <string name="update_latest">已是最新版本</string>
     <string name="update_found_new">发现新版本</string>
+    <string name="update_found_tap">发现新版本，点按查看</string>
     <string name="update_not_checked">尚未检查更新</string>
     <string name="update_published_version">最新正式版</string>
     <string name="update_published_preview_notice">当前安装的是独立预览版（%1$s）。正式版的发布信息可查看，安装包不能覆盖此预览版。</string>
@@ -21,7 +22,7 @@
     <string name="update_background">后台下载</string>
     <string name="update_cancel">取消下载</string>
     <string name="update_failed">暂时无法完成更新</string>
-    <string name="update_fallback">改用%1$s重试</string>
+    <string name="update_fallback">更新线路</string>
     <string name="update_view_details">查看详情</string>
     <string name="update_hide_details">收起详情</string>
     <string name="update_allow_install">去授权并继续安装</string>

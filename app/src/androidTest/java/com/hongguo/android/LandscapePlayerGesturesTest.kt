@@ -29,7 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Real Compose pointer dispatch for landscape brightness, volume, horizontal seek and top-bar status. */
+/** Real Compose pointer dispatch for landscape gestures and top-bar status. */
 @RunWith(AndroidJUnit4::class)
 class LandscapePlayerGesturesTest {
     @get:Rule val compose = createComposeRule()
@@ -82,6 +82,50 @@ class LandscapePlayerGesturesTest {
             assertEquals(LandscapeDragPhase.END, events.last().second)
             assertTrue("downward drag reports positive dy", events.last().third > 0f)
             assertEquals(0, taps)
+        }
+    }
+
+    @Test fun centerEpisodeSwipesFollowTheFingerAndCommitOnlyOnRelease() {
+        val drags = mutableListOf<LandscapeEpisodeDrag>()
+        var taps = 0
+        var adjustments = 0
+        compose.setContent {
+            PlayerInteractionLayer(
+                modifier = Modifier.testTag("landscape_gesture_layer"),
+                onTap = { taps++ },
+                onHoldSpeedChange = {},
+                landscapeGestures = PlayerGestureSettings(),
+                onLandscapeEpisodeDrag = { drags += it; true },
+                onLandscapeVerticalDrag = { _, _, _ -> adjustments++; true },
+            )
+        }
+        val surface = compose.onNodeWithTag("landscape_gesture_layer")
+        surface.performTouchInput {
+            down(Offset(width * .50f, height * .70f))
+            moveTo(Offset(width * .50f, height * .50f))
+            moveTo(Offset(width * .74f, height * .30f))
+        }
+        compose.runOnIdle {
+            val start = drags.first() as LandscapeEpisodeDrag.Start
+            val move = drags.last() as LandscapeEpisodeDrag.Move
+            assertTrue(move.translation < start.translation)
+            assertTrue(drags.none { it is LandscapeEpisodeDrag.Release })
+        }
+        surface.performTouchInput { up() }
+        surface.performTouchInput {
+            swipe(Offset(width * .50f, height * .30f), Offset(width * .50f, height * .70f), durationMillis = 200)
+        }
+        compose.runOnIdle { assertEquals(listOf(1, -1), drags.filterIsInstance<LandscapeEpisodeDrag.Release>().map { it.direction }) }
+        surface.performTouchInput {
+            down(Offset(width * .50f, height * .70f))
+            moveTo(Offset(width * .50f, height * .30f))
+            cancel()
+        }
+        compose.runOnIdle {
+            assertEquals(LandscapeEpisodeDrag.Cancel, drags.last())
+            assertEquals(listOf(1, -1), drags.filterIsInstance<LandscapeEpisodeDrag.Release>().map { it.direction })
+            assertEquals(0, taps)
+            assertEquals(0, adjustments)
         }
     }
 
@@ -211,14 +255,17 @@ class PlaybackGestureSettingsPersistenceTest {
                 }
             }
             selectGesture("settings_gesture_left", LandscapeVerticalGesture.VOLUME.label)
+            selectGesture("settings_gesture_middle", LandscapeVerticalGesture.NONE.label)
             selectGesture("settings_gesture_right", LandscapeVerticalGesture.BRIGHTNESS.label)
             selectGesture("settings_gesture_horizontal", LandscapeHorizontalGesture.NONE.label)
+            // 上游的手势示意图（settings_gesture_diagram）未移植到 COUI 设置页，相应断言去掉。
             compose.runOnIdle {
                 assertEquals(
                     PlayerGestureSettings(
                         leftVertical = LandscapeVerticalGesture.VOLUME,
                         rightVertical = LandscapeVerticalGesture.BRIGHTNESS,
                         horizontal = LandscapeHorizontalGesture.NONE,
+                        middleVertical = LandscapeVerticalGesture.NONE,
                     ),
                     model.state.value.playerGestures,
                 )
@@ -230,6 +277,7 @@ class PlaybackGestureSettingsPersistenceTest {
                 compose.runOnIdle {
                     val fresh = ViewModelProvider(store, ViewModelProvider.AndroidViewModelFactory(app))[HongguoViewModel::class.java]
                     assertEquals(LandscapeVerticalGesture.VOLUME, fresh.state.value.playerGestures.leftVertical)
+                    assertEquals(LandscapeVerticalGesture.NONE, fresh.state.value.playerGestures.middleVertical)
                     assertEquals(LandscapeVerticalGesture.BRIGHTNESS, fresh.state.value.playerGestures.rightVertical)
                     assertEquals(LandscapeHorizontalGesture.NONE, fresh.state.value.playerGestures.horizontal)
                 }
@@ -239,6 +287,7 @@ class PlaybackGestureSettingsPersistenceTest {
         } finally {
             compose.runOnIdle {
                 model.setLandscapeLeftGesture(original.leftVertical)
+                model.setLandscapeMiddleGesture(original.middleVertical)
                 model.setLandscapeRightGesture(original.rightVertical)
                 model.setLandscapeHorizontalGesture(original.horizontal)
             }

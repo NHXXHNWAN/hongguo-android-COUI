@@ -21,11 +21,24 @@ import javax.net.ssl.HttpsURLConnection
 class UpdateHttpTest {
     private val repository = "sample-owner/hongguo-android"
     private val manifestUrl = "https://github.com/$repository/releases/latest/download/update.json"
+    private val releaseListUrl = "https://api.github.com/repos/$repository/releases?per_page=10"
     private val manifest = Json.stringify(mapOf(
         "schemaVersion" to 1, "applicationId" to "com.hongguo.android", "versionCode" to 3,
         "versionName" to "0.3.0", "apkUrl" to "https://github.com/$repository/releases/download/v0.3.0/app.apk",
         "sha256" to "a".repeat(64), "sizeBytes" to 100, "minSdk" to 26, "notes" to "更新说明",
     )).toByteArray(Charsets.UTF_8)
+
+    private fun release(
+        tag: String,
+        day: Int,
+        prerelease: Boolean = true,
+        draft: Boolean = false,
+        manifestState: String = "uploaded",
+    ) = mapOf(
+        "tag_name" to tag, "published_at" to "2026-12-0${day}T02:00:00Z",
+        "prerelease" to prerelease, "draft" to draft,
+        "assets" to listOf(mapOf("name" to "update.json", "state" to manifestState)),
+    )
 
     private class FakeHttps(
         url: String,
@@ -140,8 +153,8 @@ class UpdateHttpTest {
             assertNull(it.getRequestProperty("Authorization"))
             assertNull(it.getRequestProperty("Cookie"))
         }
-        assertTrue(connections[0].connectTimeout in 1..3_000)
-        assertTrue(connections[0].readTimeout in 1..4_000)
+        assertTrue(connections[0].connectTimeout in 1..5_000)
+        assertTrue(connections[0].readTimeout in 1..7_000)
         assertTrue(connections[1].connectTimeout in 1..5_000)
         assertTrue(connections[1].readTimeout in 1..7_000)
     }
@@ -162,6 +175,24 @@ class UpdateHttpTest {
         assertTrue(connections.all { it.closed })
     }
 
+    @Test fun autoFetchesManifestFromMonlorAfterEarlierRoutesFail() = runBlocking {
+        val seen = mutableListOf<URI>()
+        val sources = mutableListOf<UpdateSource>()
+        val monlor = "https://gh.monlor.com/$manifestUrl"
+        val update = UpdateRepository { uri ->
+            seen += uri
+            if (uri.toString() == monlor) FakeHttps(monlor, 200, manifest)
+            else FakeHttps(uri.toString(), 503)
+        }.check(manifestUrl, repository, UpdateSource.AUTO) { sources += it }
+
+        assertEquals(3L, update.versionCode)
+        assertEquals(listOf("github.com", "gh-proxy.com", "ghfast.top", "gh.monlor.com"), seen.map { it.host })
+        assertEquals(
+            listOf(UpdateSource.DIRECT, UpdateSource.PROXY_PRIMARY, UpdateSource.PROXY_BACKUP, UpdateSource.PROXY_MONLOR),
+            sources,
+        )
+    }
+
     @Test fun invalidMetadataIsAFailedRouteEvenWhenHttpWasSuccessful() = runBlocking {
         val badBodies = listOf(
             manifest.toString(Charsets.UTF_8).replace("a".repeat(64), "g".repeat(64)).toByteArray(),
@@ -179,19 +210,19 @@ class UpdateHttpTest {
         }
     }
 
-    @Test fun manualProxyDoesNotTryOtherRoutesAfterFailure() = runBlocking {
+    @Test fun manualMonlorDoesNotTryOtherRoutesAfterFailure() = runBlocking {
         var calls = 0
         val sources = mutableListOf<UpdateSource>()
         try {
             UpdateRepository { uri ->
                 calls++
-                assertEquals("gh-proxy.com", uri.host)
+                assertEquals("https://gh.monlor.com/$manifestUrl", uri.toString())
                 FakeHttps(uri.toString(), 502)
-            }.check(manifestUrl, repository, UpdateSource.PROXY_PRIMARY) { sources.add(it) }
+            }.check(manifestUrl, repository, UpdateSource.PROXY_MONLOR) { sources.add(it) }
             fail("A failed manual route must fail")
         } catch (error: IOException) { assertStableUpdateError(error, "UPDATE_CHECK_HTTP_502") }
         assertEquals(1, calls)
-        assertEquals(listOf(UpdateSource.PROXY_PRIMARY), sources)
+        assertEquals(listOf(UpdateSource.PROXY_MONLOR), sources)
     }
 
     @Test fun rejectsProxyRedirectToAnArbitraryNestedTargetBeforeNextConnection() = runBlocking {
@@ -224,6 +255,21 @@ class UpdateHttpTest {
             assertNull(it.getRequestProperty("Authorization"))
             assertNull(it.getRequestProperty("Cookie"))
         }
+    }
+
+    @Test fun proxyWrappedSignedAssetRedirectIsFollowed() = runBlocking {
+        // gh-proxy's real answer (verified live): the signed asset address wrapped
+        // in the proxy's own path, not the raw asset URL. The chain must be
+        // followed to the manifest instead of dying in redirect validation.
+        val primary = "https://gh-proxy.com/$manifestUrl"
+        val wrapped = "https://gh-proxy.com/https://release-assets.githubusercontent.com/github-production-release-asset/123/abc?sig=fixture"
+        val connections = listOf(FakeHttps(primary, 302, location = wrapped), FakeHttps(wrapped, 200, manifest))
+        val seen = mutableListOf<URI>()
+        val update = UpdateRepository { uri -> seen.add(uri); connections[seen.lastIndex] }
+            .check(manifestUrl, repository, UpdateSource.PROXY_PRIMARY)
+        assertEquals(3L, update.versionCode)
+        assertEquals(listOf("gh-proxy.com", "gh-proxy.com"), seen.map { it.host })
+        connections.forEach { assertTrue(it.closed) }
     }
 
     @Test fun coroutineCancellationWithClearedThreadFlagNeverFallsBack() = runBlocking {
@@ -261,6 +307,70 @@ class UpdateHttpTest {
             fail("A foreign canonical manifest must fail")
         } catch (error: IOException) { assertStableUpdateError(error, "UPDATE_CHECK_URL_INVALID") }
         assertEquals(0, calls)
+    }
+
+    @Test fun betaChecksNewestPublishedPrereleaseWithUploadedManifest() = runBlocking {
+        val tag = "v0.4.0-beta.2"
+        val taggedManifest = "https://github.com/$repository/releases/download/$tag/update.json"
+        val releases = Json.stringify(listOf(
+            release("v0.4.0", 9, prerelease = false),
+            release("v0.4.0-beta.4", 8, draft = true),
+            release("v0.4.0-beta.3", 7, manifestState = "starter"),
+            release("v0.4.0-beta.1", 5),
+            release(tag, 6),
+        )).toByteArray()
+        val taggedBody = manifest.toString(Charsets.UTF_8).replace("v0.3.0/", "$tag/").toByteArray()
+        val connections = listOf(
+            FakeHttps(releaseListUrl, 200, releases),
+            FakeHttps(taggedManifest, 200, taggedBody),
+        )
+        val seen = mutableListOf<String>()
+        val update = UpdateRepository { uri ->
+            seen += uri.toString()
+            connections[seen.lastIndex]
+        }.checkBeta(repository, UpdateSource.DIRECT) {}
+
+        assertEquals(listOf(releaseListUrl, taggedManifest), seen)
+        assertEquals("https://github.com/$repository/releases/download/$tag/app.apk", update?.apkUrl)
+        assertTrue(connections.all { it.closed && it.getRequestProperty("Authorization") == null })
+    }
+
+    @Test fun betaWithoutPublishedManifestReturnsNoUpdate() = runBlocking {
+        val releases = Json.stringify(listOf(release("v0.3.0", 9, prerelease = false))).toByteArray()
+        val seen = mutableListOf<String>()
+        val update = UpdateRepository { uri ->
+            seen += uri.toString()
+            FakeHttps(releaseListUrl, 200, releases)
+        }.checkBeta(repository, UpdateSource.DIRECT) {}
+
+        assertNull(update)
+        assertEquals(listOf(releaseListUrl), seen)
+    }
+
+    @Test fun betaDiscoveryCanFallbackToApiProxyAndKeepSelectedAssetRoute() = runBlocking {
+        val tag = "v0.4.0-beta"
+        val releases = Json.stringify(listOf(release(tag, 9))).toByteArray()
+        val tagged = "https://github.com/$repository/releases/download/$tag/update.json"
+        val direct = FakeHttps(releaseListUrl, 302, location = tagged)
+        val apiProxy = "https://gh-proxy.com/$releaseListUrl"
+        val assetProxy = "https://gh.monlor.com/$tagged"
+        val seen = mutableListOf<String>()
+        try {
+            UpdateRepository { uri ->
+                seen += uri.toString()
+                when (uri.toString()) {
+                    releaseListUrl -> direct
+                    apiProxy -> FakeHttps(apiProxy, 200, releases)
+                    // A valid manifest in this repository must still refer to the selected Beta tag.
+                    assetProxy -> FakeHttps(assetProxy, 200, manifest)
+                    else -> error("Unexpected update route $uri")
+                }
+            }.checkBeta(repository, UpdateSource.PROXY_MONLOR) {}
+            fail("A Beta manifest pointing to a different release must fail")
+        } catch (error: IOException) {
+            assertStableUpdateError(error, "UPDATE_BETA_APK_TAG_MISMATCH")
+        }
+        assertEquals(listOf(releaseListUrl, apiProxy, assetProxy), seen)
     }
 
 }

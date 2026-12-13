@@ -1,5 +1,12 @@
 # 更新日志
 
+> 已同步上游 [OOIUa/hongguo-android](https://github.com/OOIUa/hongguo-android) 至 `da69d7b`（v0.9.3-beta.4 + #94 观看热力图）：逻辑与新功能取上游，界面保留本 fork 的 COUI。
+
+## 0.9.3-beta.4-COUI
+
+- **换用新的正式签名**：0.8.8-COUI 及更早版本的签名密钥已无法找回，从此版本起改用新签名，并由 GitHub Actions 的 Release 工作流统一签名发布（密钥存放在仓库 secrets，不进仓库）。旧版用户需先卸载再安装一次，之后都能覆盖升级。
+- 同步上游 v0.9.3-beta.4（da69d7b）的逻辑与新功能，界面保留并扩展本 fork 的 COUI；新增主题色设置；更新页卡片换成全新的极光开场动画。完整说明见 [docs/releases/v0.9.3-beta.4-COUI.md](docs/releases/v0.9.3-beta.4-COUI.md)。
+
 ## COUI 界面预览 1–7
 
 这七次预览基于 `v0.8.7-COUI`。下表用于识别安装包，正文汇总到预览 7 为止仍然保留的改动。预览使用独立包名 `com.hongguo.android.uipreview`，可以与正式版并存，应用数据独立。

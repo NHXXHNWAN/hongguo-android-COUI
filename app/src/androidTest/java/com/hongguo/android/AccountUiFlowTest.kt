@@ -2,7 +2,13 @@ package com.hongguo.android
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -24,6 +30,11 @@ class AccountUiFlowTest {
     @get:Rule(order = 0) val startup = startupLoginCompletedRule()
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
+    /** 登录方式是 COUI SegmentButton 的一段（Role.Tab），按段文字找，不再依赖手绘胶囊的 testTag。 */
+    private fun loginMethod(label: String): SemanticsNodeInteraction = compose.onNode(
+        SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and (hasText(label) or hasAnyDescendant(hasText(label))),
+    )
+
     @Test fun rotatingAccountKeepsTheLoginDraftAndSelectedMethod() {
         fun rotate(orientation: Int, requested: Int) {
             compose.activityRule.scenario.onActivity { it.requestedOrientation = requested }
@@ -42,12 +53,12 @@ class AccountUiFlowTest {
         rotate(Configuration.ORIENTATION_LANDSCAPE, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
         compose.onNodeWithTag("account_wide_identity").assertExists()
         phone.performScrollTo().assertTextContains("123")
-        compose.onNodeWithTag("account_method_qr").performScrollTo().performClick()
-        compose.onNodeWithTag("account_method_qr").assertIsSelected()
+        loginMethod("扫码登录").performScrollTo().performClick()
+        loginMethod("扫码登录").assertIsSelected()
         rotate(Configuration.ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
         compose.onNodeWithTag("account_wide_identity").assertDoesNotExist()
-        compose.onNodeWithTag("account_method_qr").performScrollTo().assertIsSelected()
-        compose.onNodeWithTag("account_method_sms").performScrollTo().performClick()
+        loginMethod("扫码登录").performScrollTo().assertIsSelected()
+        loginMethod("手机验证码").performScrollTo().performClick()
         phone.performScrollTo().assertTextContains("123")
     }
 
@@ -60,12 +71,12 @@ class AccountUiFlowTest {
         compose.onNodeWithTag("nav_mine").performClick()
         compose.onNodeWithTag("my_account_card").performScrollTo().performClick()
         compose.onNodeWithTag("account_screen").assertExists()
-        compose.onNodeWithTag("account_method_sms").assertIsSelected()
-        compose.onNodeWithTag("account_method_web").assertDoesNotExist()
+        loginMethod("手机验证码").assertIsSelected()
+        loginMethod("网页登录").assertDoesNotExist()
         compose.onNodeWithTag("account_cookie_expand").assertDoesNotExist()
-        compose.onNodeWithTag("account_method_qr").performScrollTo().performClick()
+        loginMethod("扫码登录").performScrollTo().performClick()
         compose.onNodeWithTag("account_qr_refresh").performScrollTo().assertExists()
-        compose.onNodeWithTag("account_method_sms").performScrollTo().performClick()
+        loginMethod("手机验证码").performScrollTo().performClick()
         compose.onNodeWithTag("account_phone").performScrollTo().performTextInput("123")
         compose.onNodeWithTag("account_sms_send").performScrollTo().assertIsNotEnabled()
         assertEquals(AccountSessionStatus.SIGNED_OUT, model.state.value.sessionStatus)

@@ -1,5 +1,7 @@
 package com.hongguo.android
 
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.rememberAppHaptics
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -21,20 +23,24 @@ import io.github.suqi8.coui.kmp.icon.extended.Playlist
 import java.util.Locale
 
 @Composable
-internal fun AppNavigation(selected: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifier = Modifier) {
+internal fun AppNavigation(selected: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifier = Modifier, visible: Boolean = true) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val active = when (selected) {
         AppTab.HISTORY -> AppTab.FAVORITES
-        AppTab.ACCOUNT, AppTab.SETTINGS, AppTab.THEME_STYLE, AppTab.PLAYBACK_SETTINGS, AppTab.ACCOUNT_SETTINGS, AppTab.STORAGE_SETTINGS, AppTab.PLAY_HISTORY, AppTab.LOCAL_FAVORITES -> AppTab.MINE
+        AppTab.ACCOUNT, AppTab.SETTINGS, AppTab.THEME_STYLE, AppTab.PLAYBACK_SETTINGS, AppTab.ACCOUNT_SETTINGS, AppTab.STORAGE_SETTINGS, AppTab.PLAY_HISTORY, AppTab.LOCAL_FAVORITES, AppTab.WATCH_STATS,
+        AppTab.DOWNLOADS, AppTab.DOWNLOAD_SETTINGS -> AppTab.MINE
         else -> selected
     }
+    val navHaptics = rememberAppHaptics()
     fun select(tab: AppTab) {
         keyboard?.hide()
         focus.clearFocus()
+        navHaptics(AppHaptic.Tap)
         onSelect(tab)
     }
-    FloatingNavigationBar(modifier = modifier) {
+    // visible: the capsule's own COUI 17 show / hide springs (round 24, replaces the shell-side slide).
+    FloatingNavigationBar(modifier = modifier, visible = visible) {
         appNavTabs.forEach { item ->
             val isSelected = active == item.tab
             FloatingNavigationBarItem(
@@ -64,9 +70,11 @@ internal fun AppNavigationRail(selected: AppTab, onSelect: (AppTab) -> Unit, sty
     val active = when (selected) {
         AppTab.HISTORY -> AppTab.FAVORITES
         AppTab.ACCOUNT, AppTab.SETTINGS, AppTab.THEME_STYLE, AppTab.PLAYBACK_SETTINGS, AppTab.ACCOUNT_SETTINGS,
-        AppTab.STORAGE_SETTINGS, AppTab.PLAY_HISTORY, AppTab.LOCAL_FAVORITES -> AppTab.MINE
+        AppTab.STORAGE_SETTINGS, AppTab.PLAY_HISTORY, AppTab.LOCAL_FAVORITES, AppTab.WATCH_STATS,
+        AppTab.DOWNLOADS, AppTab.DOWNLOAD_SETTINGS -> AppTab.MINE
         else -> selected
     }
+    val railHaptics = rememberAppHaptics()
     NavigationRail(
         modifier = modifier.fillMaxHeight(),
         color = if (style == AppThemeStyle.CARDS) COUITheme.colorScheme.cardBackground else COUITheme.colorScheme.backgroundWithCard,
@@ -80,6 +88,7 @@ internal fun AppNavigationRail(selected: AppTab, onSelect: (AppTab) -> Unit, sty
                 onClick = {
                     keyboard?.hide()
                     focus.clearFocus()
+                    railHaptics(AppHaptic.Tap)
                     onSelect(item.tab)
                 },
                 icon = if (isSelected) item.selectedIcon else item.icon,

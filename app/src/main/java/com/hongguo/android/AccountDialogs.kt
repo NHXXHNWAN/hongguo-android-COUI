@@ -2,12 +2,21 @@ package com.hongguo.android
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.dp
+import com.hongguo.account.AccountState
+import com.hongguo.account.AccountViewModel
 import com.hongguo.account.ReservationResult
 import com.hongguo.android.ui.coui.panelBlur
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
@@ -64,6 +73,58 @@ internal fun ReservationResultDialog(result: ReservationResult?, onDismiss: (Res
     }
 }
 
+/** 上游 #89 取消预约：按钮与确认弹窗按本 fork 的 COUI 写法（无底色 TextButton + OverlayDialog）。 */
+@Composable
+internal fun CancelReservationButton(card: DramaCard, account: AccountState, accountModel: AccountViewModel) {
+    val owner = accountModel.ownerKey
+    val busy = card.id.removePrefix("reservation:") in account.reservationBusyIds
+    var confirming by remember(card.id, owner) { mutableStateOf(false) }
+    TextButton(
+        text = if (busy) "处理中…" else "取消预约",
+        onClick = { confirming = true },
+        enabled = owner != null && !busy,
+        modifier = Modifier.testTag("reservation_cancel_${card.id}"),
+        minWidth = 0.dp,
+        minHeight = 36.dp,
+        colors = ButtonDefaults.textButtonColorsBorderless(textColor = COUITheme.colorScheme.primaryText),
+        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+        textStyle = COUITheme.textStyles.bodyXS,
+        materialBackdrop = false,
+    )
+    if (confirming) {
+        CancelReservationDialog(card.title, onDismiss = { confirming = false }) {
+            confirming = false
+            accountModel.cancelReservation(card, expectedOwner = owner)
+        }
+    }
+}
+
+@Composable
+internal fun CancelReservationDialog(title: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val blur = panelBlur(MaterialBlurDefaults::dialog)
+    OverlayDialog(
+        show = true,
+        title = "取消预约？",
+        backgroundModifier = blur?.backgroundModifier ?: Modifier,
+        backgroundColor = blur?.backgroundColor ?: DialogDefaults.backgroundColor(),
+        materialStroke = blur != null,
+        onDismissRequest = onDismiss,
+        customContent = {
+            Text(
+                "将在红果账号中取消《$title》的预约。",
+                modifier = Modifier.padding(horizontal = 24.dp),
+                style = COUITheme.textStyles.bodyM,
+            )
+        },
+    ) {
+        DialogButtonBar(
+            negative = DialogButtonBarAction(text = "保留预约", onClick = onDismiss),
+            positive = null,
+            neutral = DialogButtonBarAction(text = "取消预约", onClick = onConfirm),
+        )
+    }
+}
+
 /** Explicit confirmations are tied to a specific account operation, never a whole list. */
 @Composable
 internal fun AccountConfirmationDialogs(
@@ -96,9 +157,10 @@ internal fun AccountConfirmationDialogs(
         ) {
             DialogButtonBar(
                 negative = DialogButtonBarAction(text = "取消", onClick = onDismissLogout),
-                positive = DialogButtonBarAction(
+                positive = null,
+                // COUI 第二十轮（B9）：退出 / 清除登录态是破坏性操作，放 COUI neutral 槽（错误红色）。
+                neutral = DialogButtonBarAction(
                     text = if (localReset) "清除登录态" else "退出账号",
-                    recommended = true,
                     onClick = onLogout,
                 ),
             )
@@ -123,9 +185,10 @@ internal fun AccountConfirmationDialogs(
         ) {
             DialogButtonBar(
                 negative = DialogButtonBarAction(text = "保留", onClick = onDismissRemove),
-                positive = DialogButtonBarAction(
+                positive = null,
+                // COUI 第二十轮（B9）：取消收藏是破坏性操作，放 COUI neutral 槽（错误红色）。
+                neutral = DialogButtonBarAction(
                     text = "取消收藏",
-                    recommended = true,
                     onClick = { onRemove(entry) },
                 ),
             )

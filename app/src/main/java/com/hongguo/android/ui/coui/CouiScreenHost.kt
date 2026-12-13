@@ -33,7 +33,6 @@ fun CouiScreenHost(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val backdrop = rememberPageBackdrop()
-    PublishNavBackdrop(backdrop)
     val materialBackdrop = rememberMaterialBackdropProvider(backdrop)
     val popupBlur = rememberPopupMaterialBlur(backdrop)
     CompositionLocalProvider(LocalPageBackdrop provides backdrop) {

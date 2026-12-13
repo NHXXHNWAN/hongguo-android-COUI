@@ -1,5 +1,7 @@
 package com.hongguo.android
 
+import io.github.suqi8.coui.kmp.anim.COUIMoveEaseEasing
+import io.github.suqi8.coui.kmp.anim.COUIEaseEasing
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -30,6 +32,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.getValue
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.AppMotion
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.couiVerticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -49,7 +56,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hongguo.android.ui.coui.panelBlur
+import androidx.compose.ui.unit.Constraints
+import io.github.suqi8.coui.kmp.basic.DropdownImpl
+import io.github.suqi8.coui.kmp.basic.ListPopupColumn
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.overlay.OverlayListPopup
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.theme.LocalContentColor
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
@@ -57,15 +68,16 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlin.math.roundToInt
 
 /**
- * 播放器侧边面板 / 底部弹窗的底色：视频面上常暗的暖黑。COUI 没有“在深浅主题下都保持深色”的
- * surface 槽位（cardBackground / surface 在浅色主题下是白色，盖在黑色视频面上会闪白），所以
- * 这个值保留写死色；panelBlur 能拿到页面 backdrop 时面板走模糊 + 透明底色，这里只是回落底色。
+ * 播放器侧边面板 / 浮层胶囊的底色。第二十五轮：取 COUI 的 surface（播放器固定深色主题下为不透明 #1E1E1E，
+ * 与 BottomSheetDefaults.backgroundColor() 同一个槽位）。原来取 cardBackground——深色主题里它是
+ * 0x1AFFFFFF（10% 白），直接用时几乎全透明，`.copy(alpha = .9f)` 又把它变成 90% 白，拖动预览、提示、
+ * 横屏侧面板因此成了白底白字。
  */
 internal val PlayerPopoverShape = SquircleShape(20.dp)
 internal val PlayerPanelRadius = 24.dp
 
 internal val PlayerPanelColor: Color
-    @Composable get() = COUITheme.colorScheme.cardBackground
+    @Composable get() = COUITheme.colorScheme.surface
 
 /**
  * Full screen: 选集 and 收藏 slide in from the right edge over half the picture, and the drama's details from the
@@ -89,14 +101,14 @@ internal fun PlayerSidePanel(visible: Boolean, onDismiss: () -> Unit, tag: Strin
         // dim = false keeps the picture at full brightness; the transparent layer still closes on a tap.
         // The dim itself is black over the video (a video scrim, not UI chrome), so it stays black
         // in both themes; only the panel behind it follows the theme / blur.
-        AnimatedVisibility(presented, enter = fadeIn(tween(200)), exit = fadeOut(tween(180))) {
+        AnimatedVisibility(presented, enter = fadeIn(tween(200, easing = COUIEaseEasing)), exit = fadeOut(tween(180, easing = COUIEaseEasing))) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (dim) .38f else 0f))
                 .testTag("${tag}_scrim")
                 .pointerInput(onDismiss) { detectTapGestures { onDismiss() } })
         }
         val offscreen: (Int) -> Int = if (fromStart) { width -> -width } else { width -> width }
         AnimatedVisibility(presented, Modifier.align(if (fromStart) Alignment.CenterStart else Alignment.CenterEnd),
-            enter = slideInHorizontally(tween(240), offscreen), exit = slideOutHorizontally(tween(200), offscreen)) {
+            enter = slideInHorizontally(tween(240, easing = COUIMoveEaseEasing), offscreen), exit = slideOutHorizontally(tween(200, easing = COUIMoveEaseEasing), offscreen)) {
             Column(Modifier.width(panelWidth).fillMaxHeight().testTag(tag)
                 .clip(if (fromStart) RoundedCornerShape(topEnd = PlayerPanelRadius, bottomEnd = PlayerPanelRadius)
                     else RoundedCornerShape(topStart = PlayerPanelRadius, bottomStart = PlayerPanelRadius))
@@ -114,53 +126,59 @@ internal fun PlayerSidePanel(visible: Boolean, onDismiss: () -> Unit, tag: Strin
 }
 
 /**
- * Playback options open in a short vertical list beside their anchor.
- * [anchor] is the button's bounds and [origin] the player's top-left, both in root coordinates.
+ * 倍速 / 清晰度选择（COUI 第二十轮 B2）：COUI [OverlayListPopup] + [ListPopupColumn] + [DropdownImpl] 行，
+ * 与关于软件页 ⋮ 菜单同一套（ColorOS 17 `COUIPopupListWindow`：重力路径弹出、整列按压滑选、选中行
+ * 打勾、点外面关闭，开合动画全是库自带的弹簧）。
+ *
+ * 锚定：[anchor] 是按钮在根坐标里的边界、[origin] 是播放器左上角。这里在播放器里按锚点放一个
+ * 与按钮同位同大的空 Box 作为弹层父节点——OverlayListPopup 以父节点的 `positionInWindow` 为锚，
+ * 弹层画在根 Scaffold（MainActivity 的 AppOverlayHost）铺满整窗的宿主里，可用区域按当下可见的
+ * 系统栏计算（`rememberListPopupLayoutInfo` 用 `WindowInsets.statusBars / navigationBars`），全屏
+ * 沉浸时系统栏隐藏、可用区域就是整窗，所以横屏全屏下同样贴着按钮、放不下时翻到上方。
+ * 始终组合、只切 [show]，库的收起动画才能播完。
  */
 @Composable
 internal fun <T : Any> PlaybackOptionPicker(
-    current: T, options: List<T>, anchor: Rect, origin: Offset, tag: String, optionName: String,
+    show: Boolean, current: T, options: List<T>, anchor: Rect?, origin: Offset, tag: String,
     label: (T) -> String, onSelect: (T) -> Unit, onDismiss: () -> Unit,
 ) {
-    BackHandler(onBack = onDismiss)
-    Box(Modifier.fillMaxSize().testTag("${tag}_scrim").pointerInput(onDismiss) { detectTapGestures { onDismiss() } })
-    Column(Modifier
-        .layout { measurable, constraints ->
-            val gap = 6.dp.roundToPx()
-            val edge = 12.dp.roundToPx()
-            val above = ((anchor.top - origin.y).roundToInt() - gap - edge).coerceAtLeast(0)
-            val below = (constraints.maxHeight - (anchor.bottom - origin.y).roundToInt() - gap - edge).coerceAtLeast(0)
-            val maxHeight = maxOf(above, below).coerceIn(0, (constraints.maxHeight - edge * 2).coerceAtLeast(0))
-            val list = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = maxHeight))
-            layout(constraints.maxWidth, constraints.maxHeight) {
-                val x = (anchor.center.x - origin.x - list.width / 2f).roundToInt()
-                    .coerceIn(0, (constraints.maxWidth - list.width).coerceAtLeast(0))
-                val y = if (above >= list.height) ((anchor.top - origin.y).roundToInt() - gap - list.height).coerceAtLeast(edge)
-                    else ((anchor.bottom - origin.y).roundToInt() + gap).coerceAtMost((constraints.maxHeight - list.height - edge).coerceAtLeast(0))
-                list.place(x, y)
+    if (anchor == null) return
+    val pickerHaptics = rememberAppHaptics()
+    BackHandler(enabled = show, onBack = onDismiss)
+    Box(Modifier.layout { measurable, _ ->
+        val width = anchor.width.roundToInt().coerceAtLeast(0)
+        val height = anchor.height.roundToInt().coerceAtLeast(0)
+        val placeable = measurable.measure(Constraints.fixed(width, height))
+        layout(0, 0) {
+            placeable.place((anchor.left - origin.x).roundToInt(), (anchor.top - origin.y).roundToInt())
+        }
+    }) {
+        // 第二十五轮：弹层画在根 Scaffold（浅色主题 HongguoTheme）的宿主里，播放器的深色 COUITheme 传不过去，
+        // 行文字成了浅色主题的深灰；根宿主又把 LocalPopupMaterialBlur 置空，材质模糊退成半透明浅灰底。
+        // 改为：底色在播放器这里取（ListPopupDefaults.backgroundColor() = 深色 backgroundTop，不透明），
+        // materialBlur = false 即示例 app ListPopupDemo「不透明弹层」写法；行内容包回播放器的深色配色。
+        val playerColors = COUITheme.colorScheme
+        val rows: @Composable () -> Unit = {
+            COUITheme(colors = playerColors) {
+                ListPopupColumn {
+                    options.forEachIndexed { index, option ->
+                        DropdownImpl(
+                            text = label(option),
+                            optionSize = options.size,
+                            isSelected = current == option,
+                            index = index,
+                            onSelectedIndexChange = { pickerHaptics(AppHaptic.Tap); onSelect(options[it]) },
+                        )
+                    }
+                }
             }
         }
-        .width(IntrinsicSize.Max)
-        .clip(PlayerPopoverShape)
-        .background(PlayerPanelColor.copy(alpha = .94f))
-        .couiVerticalScroll(rememberScrollState())
-        .padding(vertical = 6.dp)
-        .testTag("${tag}_list")) {
-        options.forEach { option ->
-            val isSelected = current == option
-            val optionLabel = label(option)
-            val optionId = option.toString().ifEmpty { "auto" }
-            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("${tag}_$optionId")
-                .semantics { selected = isSelected; contentDescription = "$optionLabel$optionName" }
-                .clickable { onSelect(option) }.padding(horizontal = 22.dp),
-                contentAlignment = Alignment.Center) {
-                // Base style is the COUI token; the selected-state weight stays an explicit
-                // param (COUI Text lets explicit params override the style), so the size/weight
-                // still follow the selection exactly as before.
-                Text(optionLabel, style = COUITheme.textStyles.bodyM,
-                    color = if (isSelected) COUITheme.colorScheme.primaryText else COUITheme.colorScheme.labelOnColor, fontSize = 14.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-            }
-        }
+        OverlayListPopup(
+            show = show,
+            popupModifier = Modifier.testTag("${tag}_list"),
+            onDismissRequest = onDismiss,
+            materialBlur = false,
+            content = rows,
+        )
     }
 }

@@ -1,5 +1,6 @@
 package com.hongguo.android
 
+import com.hongguo.android.ui.AppMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,6 +24,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import com.hongguo.android.ui.AppHaptic
+import com.hongguo.android.ui.PosterSkeletonGrid
+import com.hongguo.android.ui.rememberAppHaptics
 import com.hongguo.android.ui.coui.CouiLazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -35,6 +39,9 @@ import com.hongguo.android.ui.coui.CouiPageScaffold
 import com.hongguo.android.ui.coui.CouiTopBarStyle
 import com.hongguo.android.ui.coui.isWideWindow
 import com.hongguo.android.ui.coui.mergedWith
+import io.github.suqi8.coui.kmp.basic.ExpandableGroupArrow
+import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
+import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.Card
@@ -100,7 +107,7 @@ internal fun HomeScreen(state: HongguoUiState, model: HongguoViewModel) {
         CatalogGrid(
             feed = state.home, tagPrefix = "home", emptyTitle = "这一页暂时没有剧集", columns = warmColumns(),
             emptyHint = "可以刷新，或切换上方内容类型。", onOpen = model::openDrama,
-            onRefresh = model::refreshHome, onMore = model::loadMoreHome, skipLeading = 1,
+            onRefresh = model::retryHome, onMore = model::loadMoreHome, skipLeading = 1,
             scope = scope,
             feedTabs = if (wide) null else ({ HomeFeedTabs(state, model) }),
             header = {
@@ -124,11 +131,15 @@ internal fun HomeScreen(state: HongguoUiState, model: HongguoViewModel) {
 @Composable
 private fun HomeFeedTabs(state: HongguoUiState, model: HongguoViewModel) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        val feeds = listOf(HomeFeed.LATEST to "最新短剧", HomeFeed.COMIC to "漫剧榜单", HomeFeed.GUESS to "推荐")
+        // 上游 #73：加入「真人剧」频道，顺序跟 HomeFeedOrder。
+        val feeds = HomeFeedOrder.map { feed ->
+            feed to when (feed) { HomeFeed.LATEST -> "最新短剧"; HomeFeed.LIVE_ACTION -> "真人剧"; HomeFeed.COMIC -> "漫剧榜单"; else -> "推荐" }
+        }
+        val tabHaptics = rememberAppHaptics()
         TabRow(
             tabs = feeds.map { it.second },
             selectedTabIndex = feeds.indexOfFirst { it.first == state.homeFeed }.coerceAtLeast(0),
-            onTabSelected = { index -> feeds.getOrNull(index)?.let { model.selectHomeFeed(it.first) } },
+            onTabSelected = { index -> tabHaptics(AppHaptic.Tap); feeds.getOrNull(index)?.let { model.selectHomeFeed(it.first) } },
             modifier = Modifier.weight(1f).testTag("home_feed_tabs"),
         )
         IconButton(onClick = model::refreshHome, enabled = !state.home.loading,
@@ -187,16 +198,19 @@ private fun WarmContinueRail(entries: List<LibraryEntry>, onOpen: (LibraryEntry)
         PreferenceCategory(
             title = "继续观看",
             endWidget = {
-                // COUI TextButton 只接受纯文本，带箭头的“全部”改成可点击 Row。
-                Row(
-                    modifier = Modifier.testTag("home_continue_history")
-                        .clickable(role = Role.Button, onClick = onHistory)
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                // COUI 第十九轮：COUI 无底色 Button，内容 lambda 放「全部 + 箭头」；48dp 点击高度、内边距、颜色沿用原值。
+                Button(
+                    onClick = onHistory,
+                    modifier = Modifier.testTag("home_continue_history"),
+                    minWidth = 0.dp,
+                    minHeight = 48.dp,
+                    colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent,
+                        contentColor = COUITheme.colorScheme.labelSecondary),
+                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    materialBackdrop = false,
                 ) {
                     Text("全部", color = COUITheme.colorScheme.labelSecondary, style = COUITheme.textStyles.bodyS)
+                    Spacer(Modifier.width(2.dp))
                     Icon(COUIIcons.ChevronForward, "查看观看历史", tint = COUITheme.colorScheme.labelSecondary,
                         modifier = Modifier.size(18.dp))
                 }
@@ -242,9 +256,13 @@ internal fun WatchProgress(entry: LibraryEntry, modifier: Modifier = Modifier, t
     val fillColor = fill ?: colors.primary
     val total = entry.card.episodeCount
     val fraction = if (total > 0) (entry.episodeIndex.coerceAtLeast(1).toFloat() / total).coerceIn(.03f, 1f) else .05f
-    Box(modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(trackColor)) {
-        Box(Modifier.fillMaxWidth(fraction).height(3.dp).clip(RoundedCornerShape(2.dp)).background(fillColor))
-    }
+    // COUI 第十九轮：改用 COUI LinearProgressIndicator（3dp 胶囊轨道，颜色沿用调用处的 track/fill）。
+    LinearProgressIndicator(
+        progress = fraction,
+        modifier = modifier,
+        colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = fillColor, backgroundColor = trackColor),
+        height = 3.dp,
+    )
 }
 
 /**
@@ -266,6 +284,7 @@ internal fun CategoryScreen(state: HongguoUiState, model: HongguoViewModel) {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.weight(1f)) { CatalogSearchEntry("搜索剧名或关键词", "category_search", PaddingValues(0.dp)) { model.selectTab(AppTab.SEARCH) } }
+                NewDramaCalendarEntryButton(model, "category_calendar")
                 RankEntryButton(model, "category_rank")
             }
         },
@@ -299,19 +318,22 @@ internal fun CategoryScreen(state: HongguoUiState, model: HongguoViewModel) {
                                         else if (selectedCount > 0) "已选 $selectedCount 项条件" else "按题材、排序等条件查找",
                                         style = COUITheme.textStyles.bodyXS, color = COUITheme.colorScheme.labelSecondary)
                                 }
-                                // COUI TextButton 只接受纯文本，带图标的筛选开关改成可点击 Row。
-                                Row(
-                                    modifier = Modifier.testTag("toggle_filters")
-                                        .clickable(role = Role.Button) { expanded = !expanded }
-                                        .heightIn(min = 48.dp)
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                // COUI 第十九轮：COUI 无底色 Button + ExpandableGroupArrow（展开时箭头旋转 180°，COUI 原生动画）；
+                                // 48dp 点击高度、内边距、字号、颜色、20dp 箭头尺寸沿用原值。
+                                Button(
+                                    onClick = { expanded = !expanded },
+                                    modifier = Modifier.testTag("toggle_filters"),
+                                    minWidth = 0.dp,
+                                    minHeight = 48.dp,
+                                    colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent,
+                                        contentColor = COUITheme.colorScheme.primaryText),
+                                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    materialBackdrop = false,
                                 ) {
                                     Text(if (expanded) "收起" else "筛选", style = COUITheme.textStyles.bodyM,
                                         color = COUITheme.colorScheme.primaryText)
-                                    Icon(if (expanded) COUIIcons.ExpandLess else COUIIcons.ExpandMore, null,
-                                        modifier = Modifier.size(20.dp), tint = COUITheme.colorScheme.primaryText)
+                                    Spacer(Modifier.width(2.dp))
+                                    ExpandableGroupArrow(expanded = expanded, size = 20.dp, color = COUITheme.colorScheme.primaryText)
                                 }
                             }
                             if (expanded) {
@@ -399,7 +421,8 @@ internal fun CatalogSearchEntry(
 /** 筛选 Chip：COUI Chip 默认色（选中 primary 底 + onPrimary 字，未选中 container8 底）。 */
 @Composable
 private fun SelectorChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
-    Chip(selected = selected, onClick = onClick, label = label, modifier = Modifier.testTag(tag))
+    val chipHaptics = rememberAppHaptics()
+    Chip(selected = selected, onClick = { chipHaptics(AppHaptic.Tap); onClick() }, label = label, modifier = Modifier.testTag(tag))
 }
 
 @Composable
@@ -438,7 +461,7 @@ private fun CatalogGrid(
                 item(span = { GridItemSpan(maxLineSpan) }) { EmptyPrompt(emptyTitle, emptyHint) }
             }
             itemsIndexed(feed.items.drop(skipLeading), key = { _, card -> card.id }) { index, card ->
-                CatalogPoster(card, "${tagPrefix}_result_$index", tall = resultColumns >= 3, Modifier.animateItem()) { onOpen(card) }
+                CatalogPoster(card, "${tagPrefix}_result_$index", tall = resultColumns >= 3, Modifier.animateItem(fadeInSpec = AppMotion.fadeSpec(), placementSpec = AppMotion.offsetSpring(), fadeOutSpec = AppMotion.fadeSpec())) { onOpen(card) }
             }
             feed.error?.let { error ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -486,12 +509,8 @@ private fun CatalogPoster(card: DramaCard, tag: String, tall: Boolean = false, m
 
 @Composable
 private fun CatalogLoading(label: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        Text(label, Modifier.padding(start = 12.dp), color = COUITheme.colorScheme.labelSecondary,
-            style = COUITheme.textStyles.bodyM)
-    }
+    // 首屏加载骨架（第十三轮）：与首页共用 ui 的 PosterSkeletonGrid，标签文字保留。
+    PosterSkeletonGrid(label)
 }
 
 private fun catalogPosition(positionMs: Long): String {

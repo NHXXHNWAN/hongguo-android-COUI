@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import com.hongguo.android.ui.AppearFade
 import com.hongguo.android.ui.coui.CouiLazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -53,6 +54,7 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardDefaults
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.TabRow
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -170,52 +172,23 @@ internal fun LazyListScope.cloudLibraryItems(
                 .fillMaxWidth()
                 .padding(horizontal = horizontalPadding),
         ) {
-            val tabs = rememberTabIndicator()
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState())
-                        .slidingIndicator(tabs, selectedSection, COUITheme.colorScheme.primary, width = 20.dp, height = 3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    cloudLibrarySections.forEach { (section, title) ->
-                        val selected = selectedSection == section
-                        val labelColor by animatedTabColor(selected, COUITheme.colorScheme.labelPrimary, COUITheme.colorScheme.labelSecondary)
-                        val countColor by animatedTabColor(selected, COUITheme.colorScheme.primaryText, COUITheme.colorScheme.labelSecondary)
-                        val count = counts[section] ?: 0
-                        Row(
-                            modifier = Modifier
-                                .tabAnchor(tabs, section)
-                                .quietSelectable(selected) { accountModel.selectSection(section) }
-                                .heightIn(min = 48.dp)
-                                .padding(bottom = 10.dp)
-                                .testTag("account_section_${section.name.lowercase(Locale.ROOT)}"),
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = title,
-                                color = labelColor,
-                                style = COUITheme.textStyles.bodyM,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            )
-                            Text(
-                                text = count.toString(),
-                                color = countColor,
-                                style = COUITheme.textStyles.bodyXS,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(bottom = 1.dp),
-                            )
-                        }
-                    }
-                }
+                // COUI 第二十轮（B4）：收藏 / 点赞 / 预约改用 COUI TabRow（COUITabLayout：滑动指示条、
+                // 按下即响应与触感都是库自带）。TabRow 只收文字，数量拼进标签（「收藏 12」）。
+                val tabLabels = cloudLibrarySections.map { (section, title) -> "$title ${counts[section] ?: 0}" }
+                TabRow(
+                    tabs = tabLabels,
+                    selectedTabIndex = selectedIndex,
+                    onTabSelected = { accountModel.selectSection(cloudLibrarySections[it].first) },
+                    modifier = Modifier.weight(1f).testTag("account_section_tabs"),
+                    // 外层 Column 已按页面留了水平边距，不再叠 COUI 默认的 16dp 首尾边距。
+                    horizontalMargin = 0.dp,
+                )
                 if (showHeaderRefresh) {
-                    if (state.busy) CircularProgressIndicator(Modifier.size(16.dp).padding(bottom = 8.dp), strokeWidth = 2.dp)
+                    if (state.busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     TextButton("刷新", onClick = accountModel::refresh,
                         enabled = !state.busy,
                         modifier = Modifier.testTag("account_refresh"))
@@ -224,11 +197,10 @@ internal fun LazyListScope.cloudLibraryItems(
                         text = "我的记录",
                         color = COUITheme.colorScheme.labelSecondary,
                         style = COUITheme.textStyles.bodyXS,
-                        modifier = Modifier.padding(bottom = 11.dp),
                     )
                 }
             }
-            // 标签行自带橙色滑动指示条，不再另画分隔线。
+            // COUI TabRow 自带底部轨道线与滑动指示条，不再另画分隔线。
             // The account page shows these in its hero header.
             if (!showTitle) {
                 accountStatsLine(state)?.let {
@@ -239,11 +211,20 @@ internal fun LazyListScope.cloudLibraryItems(
         }
     }
 
-    val (entries, error, emptyMessage) = when (selectedSection) {
+    val (rawEntries, error, emptyMessage) = when (selectedSection) {
         AccountSection.LIKES -> Triple(state.likes, state.likesError, "暂时没有读取到点赞作品")
         AccountSection.RESERVATIONS -> Triple(state.reservations, state.reservationsError, "暂时没有读取到预约作品")
         else -> Triple(state.favorites, state.favoritesError, "暂时没有读取到收藏作品")
     }
+    val entries = if (selectedSection == AccountSection.RESERVATIONS) {
+        rawEntries.sortedWith(
+            compareBy<LibraryEntry>(
+                { if (it.card.id in state.reservationOnlineIds) 1 else 0 },
+                { if (it.updatedAt > 0L) 0 else 1 },
+                { it.updatedAt },
+            ),
+        )
+    } else rawEntries
     error?.let {
         item(key = "cloud_shelf_error") {
             Box(Modifier.padding(horizontal = horizontalPadding, vertical = 4.dp)) {
@@ -266,18 +247,23 @@ internal fun LazyListScope.cloudLibraryItems(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             row.forEach { entry ->
-                AccountLibraryCell(
-                    entry = entry,
-                    section = selectedSection,
-                    canOpen = selectedSection != AccountSection.RESERVATIONS || entry.card.id in state.reservationOnlineIds,
-                    uncertain = entry.card.id in state.favoriteUncertainIds,
-                    favoriteBusy = entry.card.id in state.favoriteBusyIds,
-                    modifier = Modifier.weight(1f),
-                    onOpen = { onOpenLibrary(entry) },
-                    onRemove = { onRemove(entry) },
-                    onResolve = { accountModel.resolveFavorite(entry.card.id) },
-                    releaseText = state.reservationReleaseTexts[entry.card.id].orEmpty(),
-                )
+                Column(Modifier.weight(1f)) {
+                    AccountLibraryCell(
+                        entry = entry,
+                        section = selectedSection,
+                        canOpen = selectedSection != AccountSection.RESERVATIONS || entry.card.id in state.reservationOnlineIds,
+                        uncertain = entry.card.id in state.favoriteUncertainIds,
+                        favoriteBusy = entry.card.id in state.favoriteBusyIds,
+                        modifier = Modifier.fillMaxWidth(),
+                        onOpen = { onOpenLibrary(entry) },
+                        onRemove = { onRemove(entry) },
+                        onResolve = { accountModel.resolveFavorite(entry.card.id) },
+                        releaseText = state.reservationReleaseTexts[entry.card.id].orEmpty(),
+                    )
+                    if (selectedSection == AccountSection.RESERVATIONS) {
+                        CancelReservationButton(entry.card, state, accountModel)
+                    }
+                }
             }
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
@@ -330,15 +316,15 @@ private fun AccountLibraryCell(
                         .height(42.dp)
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.66f)))),
                 )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(6.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.5f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+                AppearFade(Modifier.align(Alignment.BottomStart)) {
+                    Box(
+                        modifier = Modifier
+                            .padding(6.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.5f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
                     Text(
                         text = epBadge,
                         color = COUITheme.colorScheme.labelOnColor.copy(alpha = 0.94f),
@@ -346,6 +332,7 @@ private fun AccountLibraryCell(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                     )
+                    }
                 }
             }
         }

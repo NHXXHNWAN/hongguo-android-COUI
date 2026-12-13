@@ -70,6 +70,7 @@ private fun tvPreview(card: DramaCard?, model: HongguoViewModel, retry: Int): Tv
         var pinnedPath: String? = null
         var source: VideoSourceHandle? = null
         var player: ExoPlayer? = null
+        var watchTime: WatchTimeBinding? = null
         try {
             val (detail, media) = model.previewFirstEpisode(card)
             video = media
@@ -83,6 +84,7 @@ private fun tvPreview(card: DramaCard?, model: HongguoViewModel, retry: Int): Tv
                 .setTargetBufferBytes(6 * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(true).build()
             val created = createVideoPlayer(context, control)
             player = created
+            watchTime = WatchTimeBinding(model.watchTimeTracker, created, lifecycle, Lifecycle.State.RESUMED)
             val failure = CompletableDeferred<Unit>()
             created.volume = 0f
             created.addListener(object : Player.Listener {
@@ -104,6 +106,7 @@ private fun tvPreview(card: DramaCard?, model: HongguoViewModel, retry: Int): Tv
         } catch (_: Exception) {
             preview.failed = true
         } finally {
+            watchTime?.close()
             preview.rendered = false
             preview.player = null
             runCatching { source?.cancelActiveReads() }
@@ -281,7 +284,7 @@ private fun HomeChannel(state: HongguoUiState, model: HongguoViewModel, entryFoc
 @Composable
 private fun PreviewPicture(card: DramaCard, preview: TvPreview, modifier: Modifier) {
     Box(modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF171518)), contentAlignment = Alignment.Center) {
-        if (!preview.rendered) AsyncImage(model = card.cover, contentDescription = card.title,
+        if (!preview.rendered) AsyncImage(model = rememberTvCoverRequest(card.cover), contentDescription = card.title,
             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         val mediaPlayer = preview.player
         if (mediaPlayer != null) AndroidView(factory = { context ->

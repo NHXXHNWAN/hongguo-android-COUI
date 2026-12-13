@@ -14,6 +14,8 @@
     <string name="settings_measure_pending">计算中…</string>
     <string name="settings_display_appearance">外观</string>
     <string name="settings_color_mode">外观模式</string>
+    <string name="settings_theme_accent">主题色</string>
+    <string name="settings_theme_accent_summary">按钮、开关、进度条和选中状态的颜色</string>
     <string name="settings_page_layout">页面布局</string>
     <string name="settings_display_device">设备显示</string>
     <string name="settings_about">关于软件</string>
